@@ -1,0 +1,86 @@
+{
+  "realm": "roadrescue",
+  "displayName": "RoadRescue (Development)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "CUSTOMER",
+        "description": "Vehicle owner requesting roadside assistance or emergency fuel delivery"
+      },
+      {
+        "name": "MECHANIC",
+        "description": "Verified mobile or garage mechanic provider"
+      },
+      {
+        "name": "TOWING_PROVIDER",
+        "description": "Verified roadside towing service provider"
+      },
+      {
+        "name": "FUEL_SUPPLIER",
+        "description": "Verified emergency fuel delivery provider"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Platform administrator (never assignable via public self-registration)"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "roadrescue-web",
+      "name": "RoadRescue Web SPA",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:3000/*",
+        "http://localhost:3001/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://localhost:3001"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:3000/*##http://localhost:3001/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "roadrescue-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "roadrescue-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "roadrescue-api",
+      "name": "RoadRescue Backend API",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ]
+}

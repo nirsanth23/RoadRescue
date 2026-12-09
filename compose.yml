@@ -1,0 +1,153 @@
+name: roadrescue
+
+services:
+  postgres:
+    build:
+      context: ./infrastructure/postgres
+      dockerfile: Dockerfile
+    image: roadrescue-postgres:17.12-postgis3-pgvector0.8.7
+    container_name: roadrescue-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-change_me_pg_superuser_dev_only}
+      POSTGRES_DB: postgres
+      ROADRESCUE_DB_NAME: ${ROADRESCUE_DB_NAME:-roadrescue}
+      ROADRESCUE_DB_MIGRATOR_USER: ${ROADRESCUE_DB_MIGRATOR_USER:-roadrescue_migrator}
+      ROADRESCUE_DB_MIGRATOR_PASSWORD: ${ROADRESCUE_DB_MIGRATOR_PASSWORD:-change_me_migrator_dev_only}
+      ROADRESCUE_DB_APP_USER: ${ROADRESCUE_DB_APP_USER:-roadrescue_app}
+      ROADRESCUE_DB_APP_PASSWORD: ${ROADRESCUE_DB_APP_PASSWORD:-change_me_app_dev_only}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak_app}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me_keycloak_db_dev_only}
+    ports:
+      - "127.0.0.1:${ROADRESCUE_DB_PORT:-5432}:5432"
+    volumes:
+      - roadrescue_postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - roadrescue_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${ROADRESCUE_DB_NAME:-roadrescue}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: roadrescue-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak_app}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me_keycloak_db_dev_only}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-kc_admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-change_me_kc_admin_dev_only}
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: ${KEYCLOAK_HTTP_PORT:-8081}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8081}:8080"
+    volumes:
+      - ./infrastructure/keycloak/realm-export:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - roadrescue_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    profiles: ["full"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: roadrescue-backend:local
+    container_name: roadrescue-backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      BACKEND_HTTP_PORT: 8080
+      ROADRESCUE_DB_HOST: postgres
+      ROADRESCUE_DB_PORT: 5432
+      ROADRESCUE_DB_NAME: ${ROADRESCUE_DB_NAME:-roadrescue}
+      ROADRESCUE_DB_APP_USER: ${ROADRESCUE_DB_APP_USER:-roadrescue_app}
+      ROADRESCUE_DB_APP_PASSWORD: ${ROADRESCUE_DB_APP_PASSWORD:-change_me_app_dev_only}
+      ROADRESCUE_DB_MIGRATOR_USER: ${ROADRESCUE_DB_MIGRATOR_USER:-roadrescue_migrator}
+      ROADRESCUE_DB_MIGRATOR_PASSWORD: ${ROADRESCUE_DB_MIGRATOR_PASSWORD:-change_me_migrator_dev_only}
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/roadrescue
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/roadrescue/protocol/openid-connect/certs
+      KEYCLOAK_EXPECTED_AUDIENCE: ${KEYCLOAK_EXPECTED_AUDIENCE:-roadrescue-api}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    ports:
+      - "127.0.0.1:${BACKEND_HTTP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - roadrescue_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_KEYCLOAK_URL: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}
+        VITE_KEYCLOAK_REALM: roadrescue
+        VITE_KEYCLOAK_CLIENT_ID: roadrescue-web
+    image: roadrescue-frontend:local
+    container_name: roadrescue-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_HTTP_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - roadrescue_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  roadrescue_postgres_data:
+    name: roadrescue_postgres_data
+
+networks:
+  roadrescue_net:
+    name: roadrescue_net
+    driver: bridge
