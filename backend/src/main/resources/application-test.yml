@@ -1,0 +1,20 @@
+spring:
+  flyway:
+    locations:
+      - classpath:db/migration
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  security:
+    jwt:
+      issuer-uri: http://localhost:8081/realms/roadrescue
+      jwk-set-uri: http://localhost:8081/realms/roadrescue/protocol/openid-connect/certs
+      expected-audience: roadrescue-api
+  cors:
+    allowed-origins:
+      - http://localhost:5173
