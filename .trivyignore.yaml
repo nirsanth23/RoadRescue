@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - infrastructure/postgres/Dockerfile
+    statement: Official PostgreSQL entrypoint requires root to initialize data directories before dropping privileges via gosu postgres.
