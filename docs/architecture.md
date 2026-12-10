@@ -39,8 +39,9 @@ flowchart LR
   - `keycloak_app`: Isolated exclusively to the `keycloak` database.
 - **Schema Governance**: `spring.jpa.hibernate.ddl-auto=validate` ensures Flyway is the sole source of schema truth. Development-only seed scripts are isolated in `db/seed/dev` and never included in `test` or `prod` profiles.
 
-## 4. Architecture Decision Records
+## 4. Architecture Decision Records & Guides
 
+- [Authentication & Onboarding Architecture](./authentication.md)
 - [ADR-001: Modular Monolith Package-by-Feature](./adr/ADR-001-modular-monolith.md)
 - [ADR-002: Unified PostgreSQL 17 with PostGIS & pgvector](./adr/ADR-002-postgres-postgis-pgvector.md)
 - [ADR-003: Keycloak OIDC PKCE & Dual Issuer/JWK Config](./adr/ADR-003-keycloak-oidc-pkce.md)

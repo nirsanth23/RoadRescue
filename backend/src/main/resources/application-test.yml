@@ -15,6 +15,13 @@ app:
       issuer-uri: http://localhost:8081/realms/roadrescue
       jwk-set-uri: http://localhost:8081/realms/roadrescue/protocol/openid-connect/certs
       expected-audience: roadrescue-api
+  keycloak:
+    admin:
+      base-url: http://127.0.0.1:0
+      realm: roadrescue
+      token-uri: http://127.0.0.1:0/token
+      client-id: roadrescue-backend-admin-test
+      client-secret: test-client-secret
   cors:
     allowed-origins:
       - http://localhost:5173

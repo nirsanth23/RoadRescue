@@ -1,5 +1,6 @@
 package com.roadrescue.common.web;
 
+import com.roadrescue.common.exception.DomainException;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -19,6 +21,16 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(DomainException.class)
+    public ProblemDetail handleDomainException(DomainException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setTitle(ex.getTitle());
+        problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", ex.getErrorCode());
+        ex.getProperties().forEach(problem::setProperty);
+        return problem;
+    }
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -32,6 +44,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
         problem.setTitle("Validation Error");
         problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "VALIDATION_ERROR");
         problem.setProperty("errors", fieldErrors);
         return ResponseEntity.badRequest().body(problem);
     }
@@ -42,14 +55,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Constraint validation failed.");
         problem.setTitle("Validation Error");
         problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "VALIDATION_ERROR");
         return problem;
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+    @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
+    public ProblemDetail handleAccessDenied(Exception ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access denied.");
         problem.setTitle("Forbidden");
         problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "FORBIDDEN");
         return problem;
     }
 
@@ -60,6 +75,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal error occurred.");
         problem.setTitle("Internal Server Error");
         problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "INTERNAL_ERROR");
         return problem;
     }
 }
