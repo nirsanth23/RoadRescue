@@ -1,11 +1,13 @@
+import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { useAuth } from "react-oidc-context";
-import { useAuthSession } from "./auth-api";
+import { AUTH_SESSION_QUERY_KEY, useAuthSession } from "./auth-api";
 import { clearAuthBrowserState, saveRegistrationIntent, saveReturnToPath } from "./oidc-config";
 import type { OnboardingRole } from "./types";
 
 export function useRoadRescueAuth() {
   const oidc = useAuth();
+  const queryClient = useQueryClient();
   const accessToken = oidc.isAuthenticated ? oidc.user?.access_token : undefined;
   const sessionQuery = useAuthSession(accessToken);
   const [sessionExpired, setSessionExpired] = React.useState(false);
@@ -52,9 +54,9 @@ export function useRoadRescueAuth() {
   const refreshTokens = React.useCallback(async () => {
     const user = await oidc.signinSilent();
     setSessionExpired(false);
-    await sessionQuery.refetch();
+    await queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
     return user;
-  }, [oidc, sessionQuery]);
+  }, [oidc, queryClient]);
 
   const signOut = React.useCallback(async () => {
     clearAuthBrowserState();

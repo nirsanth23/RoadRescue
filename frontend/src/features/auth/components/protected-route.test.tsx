@@ -58,6 +58,8 @@ describe("ProtectedRoute and RoleRoute", () => {
     mockAuthState.oidc.isAuthenticated = true;
     mockAuthState.isSessionLoading = false;
     mockAuthState.sessionError = null;
+    mockAuthState.sessionExpired = false;
+    mockAuthState.signIn.mockReset();
     mockAuthState.session = {
       subject: "sub-1",
       email: "user@roadrescue.local",
@@ -104,5 +106,20 @@ describe("ProtectedRoute and RoleRoute", () => {
     mockAuthState.session!.canAccessServiceOperations = true;
     renderRoute("/mechanic");
     expect(screen.getByText("Mechanic Portal Screen")).toBeInTheDocument();
+  });
+
+  it("shows explicit recovery UI when access token expires", () => {
+    mockAuthState.oidc.isAuthenticated = false;
+    mockAuthState.sessionExpired = true;
+    renderRoute("/customer");
+    expect(screen.getByRole("heading", { name: /Session Expired/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Sign In Again/i })).toBeInTheDocument();
+    expect(mockAuthState.signIn).not.toHaveBeenCalled();
+  });
+
+  it("redirects unauthenticated visitors via effect once", () => {
+    mockAuthState.oidc.isAuthenticated = false;
+    renderRoute("/customer");
+    expect(mockAuthState.signIn).toHaveBeenCalledWith("/customer");
   });
 });
