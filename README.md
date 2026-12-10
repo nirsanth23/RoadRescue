@@ -14,10 +14,10 @@
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React `19.3.x`, TypeScript `6.0.x`, Vite `8.x`, Tailwind CSS `4.x`, shadcn/ui, React Router `8.x`, TanStack Query `5.x`, Zod |
+| **Frontend** | React `19.3.x`, TypeScript `6.0.x`, Vite `8.x`, Tailwind CSS `4.x`, shadcn/ui, React Router `8.x`, TanStack Query `5.x`, Zod, `oidc-client-ts`, `react-oidc-context` |
 | **Backend** | Java `21`, Spring Boot `4.2.0` (modular monolith, package-by-feature), Spring Security OAuth2 Resource Server, Spring Data JPA + Hibernate Spatial (`JTS`), Flyway, Springdoc OpenAPI `3.2.x` |
 | **Database** | PostgreSQL `17.12` + PostGIS `3` + `pgvector` `0.8.7` (isolated DBs and least-privilege roles for RoadRescue vs. Keycloak) |
-| **Auth** | Keycloak `26.8.2` (OAuth 2.0 + OIDC Authorization Code Flow with PKCE `S256`) |
+| **Auth** | Keycloak `26.8.2` (OAuth 2.0 + OIDC Authorization Code Flow with PKCE `S256`, custom `roadrescue` theme, Mailpit dev email testing) |
 | **Testing & CI/CD** | JUnit 5, Mockito, Testcontainers `2.0.5`, Vitest `5.x`, React Testing Library `16.3.x`, Playwright `1.65.x`, Docker Compose, GitHub Actions, GHCR |
 
 > Spring AI dependencies (`Ollama` / optional Gemini free-tier RAG) are intentionally deferred until Phase 5.
@@ -72,8 +72,8 @@ See [Local Development Guide](./docs/local-development.md) and [System Architect
 
 ## Roadmap
 
-1. **Project Foundation & CI/CD** *(Current Phase)*
-2. Keycloak, Login & Registration
+1. **Project Foundation & CI/CD** *(Completed)*
+2. **Keycloak, Login & Registration** *(Current Phase)*
 3. Admin Portal
 4. Customer Portal
 5. AI Integration – Part 1
