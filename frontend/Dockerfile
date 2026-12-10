@@ -19,7 +19,10 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:stable-alpine3.24-perl AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim AS runtime
+
+USER 0
+RUN apk upgrade --no-cache
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
