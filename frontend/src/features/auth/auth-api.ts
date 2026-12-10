@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type {
   AuthSession,
@@ -39,7 +39,6 @@ export function useResendVerificationEmail(accessToken?: string) {
 }
 
 export function useCustomerOnboarding(accessToken?: string) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CustomerOnboardingPayload) =>
       apiFetch<AuthSession>(
@@ -47,14 +46,10 @@ export function useCustomerOnboarding(accessToken?: string) {
         { method: "POST", body: JSON.stringify(payload) },
         accessToken,
       ),
-    onSuccess: (session) => {
-      queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken ?? "anonymous"], session);
-    },
   });
 }
 
 export function useMechanicOnboarding(accessToken?: string) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: MechanicOnboardingPayload) =>
       apiFetch<AuthSession>(
@@ -62,14 +57,10 @@ export function useMechanicOnboarding(accessToken?: string) {
         { method: "POST", body: JSON.stringify(payload) },
         accessToken,
       ),
-    onSuccess: (session) => {
-      queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken ?? "anonymous"], session);
-    },
   });
 }
 
 export function useTowingOnboarding(accessToken?: string) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: TowingOnboardingPayload) =>
       apiFetch<AuthSession>(
@@ -77,14 +68,10 @@ export function useTowingOnboarding(accessToken?: string) {
         { method: "POST", body: JSON.stringify(payload) },
         accessToken,
       ),
-    onSuccess: (session) => {
-      queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken ?? "anonymous"], session);
-    },
   });
 }
 
 export function useFuelSupplierOnboarding(accessToken?: string) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: FuelSupplierOnboardingPayload) =>
       apiFetch<AuthSession>(
@@ -92,20 +79,13 @@ export function useFuelSupplierOnboarding(accessToken?: string) {
         { method: "POST", body: JSON.stringify(payload) },
         accessToken,
       ),
-    onSuccess: (session) => {
-      queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken ?? "anonymous"], session);
-    },
   });
 }
 
 export function useRetryOnboarding(accessToken?: string) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
       apiFetch<AuthSession>("/api/v1/onboarding/retry", { method: "POST" }, accessToken),
-    onSuccess: (session) => {
-      queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken ?? "anonymous"], session);
-    },
   });
 }
 

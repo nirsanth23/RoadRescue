@@ -95,6 +95,13 @@ fi
   -s 'attributes."pkce.code.challenge.method"="S256"' \
   -s 'attributes."post.logout.redirect.uris"="http://localhost:5173/*##http://localhost:3000/*##http://localhost:3001/*"'
 
+for biz_role in CUSTOMER MECHANIC TOWING_PROVIDER FUEL_SUPPLIER ADMIN; do
+  BIZ_ROLE_JSON=$("${KCADM}" get "roles/${biz_role}" -r "${REALM}" || true)
+  if [ -n "${BIZ_ROLE_JSON}" ]; then
+    "${KCADM}" create "clients/${WEB_CLIENT_UUID}/scope-mappings/realm" -r "${REALM}" -f - <<<"[${BIZ_ROLE_JSON}]" >/dev/null 2>&1 || true
+  fi
+done
+
 EXISTING_AUD_MAPPER=""
 while IFS=, read -r mapper_id mapper_name; do
   if [ "${mapper_name}" = "roadrescue-api-audience" ]; then

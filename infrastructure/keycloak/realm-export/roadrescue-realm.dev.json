@@ -106,5 +106,17 @@
       "serviceAccountsEnabled": true,
       "fullScopeAllowed": false
     }
+  ],
+  "scopeMappings": [
+    {
+      "client": "roadrescue-web",
+      "roles": [
+        "CUSTOMER",
+        "MECHANIC",
+        "TOWING_PROVIDER",
+        "FUEL_SUPPLIER",
+        "ADMIN"
+      ]
+    }
   ]
 }

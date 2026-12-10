@@ -18,7 +18,7 @@ import { FuelSupplierOnboardingForm } from "../components/fuel-supplier-onboardi
 import { MechanicOnboardingForm } from "../components/mechanic-onboarding-form";
 import { TowingOnboardingForm } from "../components/towing-onboarding-form";
 import { clearAuthBrowserState, consumeRegistrationIntent } from "../oidc-config";
-import { type OnboardingRole, resolvePostAuthDestination } from "../types";
+import { type AuthSession, type OnboardingRole, resolvePostAuthDestination } from "../types";
 import { useRoadRescueAuth } from "../use-roadrescue-auth";
 
 const ROLE_TABS: { role: OnboardingRole; label: string }[] = [
@@ -63,12 +63,15 @@ export function OnboardingPage() {
     }
   }, [oidc.isLoading, oidc.isAuthenticated, isSessionLoading, session, navigate, signIn]);
 
-  async function finalizeOnboarding() {
+  async function finalizeOnboarding(completedSession: AuthSession) {
     clearAuthBrowserState();
+    const destination = resolvePostAuthDestination(completedSession);
     try {
       await refreshTokens();
+      void navigate(destination, { replace: true });
     } catch {
-      await refetchSession();
+      // Fallback to a quick SSO redirect so the browser obtains a fresh JWT with the assigned role.
+      await signIn(destination);
     }
   }
 
@@ -141,7 +144,7 @@ export function OnboardingPage() {
             disabled={retryMutation.isPending}
             onClick={() =>
               retryMutation.mutate(undefined, {
-                onSuccess: () => void finalizeOnboarding(),
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
               })
             }
           >
@@ -194,7 +197,7 @@ export function OnboardingPage() {
             fieldErrors={activeError.fieldErrors}
             onSubmit={(payload) =>
               customerMutation.mutate(payload, {
-                onSuccess: () => void finalizeOnboarding(),
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
                 onError: (err) => {
                   if (err instanceof ApiError && err.retryable) {
                     void refetchSession();
@@ -213,7 +216,7 @@ export function OnboardingPage() {
             fieldErrors={activeError.fieldErrors}
             onSubmit={(payload) =>
               mechanicMutation.mutate(payload, {
-                onSuccess: () => void finalizeOnboarding(),
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
                 onError: (err) => {
                   if (err instanceof ApiError && err.retryable) {
                     void refetchSession();
@@ -232,7 +235,7 @@ export function OnboardingPage() {
             fieldErrors={activeError.fieldErrors}
             onSubmit={(payload) =>
               towingMutation.mutate(payload, {
-                onSuccess: () => void finalizeOnboarding(),
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
                 onError: (err) => {
                   if (err instanceof ApiError && err.retryable) {
                     void refetchSession();
@@ -251,7 +254,7 @@ export function OnboardingPage() {
             fieldErrors={activeError.fieldErrors}
             onSubmit={(payload) =>
               fuelMutation.mutate(payload, {
-                onSuccess: () => void finalizeOnboarding(),
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
                 onError: (err) => {
                   if (err instanceof ApiError && err.retryable) {
                     void refetchSession();

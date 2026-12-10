@@ -80,11 +80,7 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         try {
             restClient
                     .put()
-                    .uri(
-                            "{baseUrl}/admin/realms/{realm}/users/{id}/send-verify-email",
-                            properties.baseUrl(),
-                            properties.realm(),
-                            subject)
+                    .uri(adminBaseUrl() + "/realms/{realm}/users/{id}/send-verify-email", properties.realm(), subject)
                     .headers(headers -> headers.setBearerAuth(token))
                     .retrieve()
                     .toBodilessEntity();
@@ -98,11 +94,7 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         try {
             List<RoleRepresentation> roles = restClient
                     .get()
-                    .uri(
-                            "{baseUrl}/admin/realms/{realm}/users/{id}/role-mappings/realm",
-                            properties.baseUrl(),
-                            properties.realm(),
-                            subject)
+                    .uri(adminBaseUrl() + "/realms/{realm}/users/{id}/role-mappings/realm", properties.realm(), subject)
                     .headers(headers -> headers.setBearerAuth(token))
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
@@ -117,11 +109,7 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         try {
             RoleRepresentation role = restClient
                     .get()
-                    .uri(
-                            "{baseUrl}/admin/realms/{realm}/roles/{roleName}",
-                            properties.baseUrl(),
-                            properties.realm(),
-                            roleName)
+                    .uri(adminBaseUrl() + "/realms/{realm}/roles/{roleName}", properties.realm(), roleName)
                     .headers(headers -> headers.setBearerAuth(token))
                     .retrieve()
                     .body(RoleRepresentation.class);
@@ -139,11 +127,7 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         try {
             restClient
                     .post()
-                    .uri(
-                            "{baseUrl}/admin/realms/{realm}/users/{id}/role-mappings/realm",
-                            properties.baseUrl(),
-                            properties.realm(),
-                            subject)
+                    .uri(adminBaseUrl() + "/realms/{realm}/users/{id}/role-mappings/realm", properties.realm(), subject)
                     .headers(headers -> headers.setBearerAuth(token))
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(List.of(roleRepresentation))
@@ -152,6 +136,10 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         } catch (RestClientException ex) {
             throw new IdentitySyncException("Unable to assign Keycloak role right now. Safe to retry.", ex);
         }
+    }
+
+    private String adminBaseUrl() {
+        return properties.baseUrl().replaceAll("/+$", "") + "/admin";
     }
 
     private String obtainAccessToken() {
