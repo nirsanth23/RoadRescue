@@ -66,7 +66,8 @@ export function ProviderApprovalStatusPage() {
           <div>
             <p className="text-base font-semibold">{provider.displayName}</p>
             <p className="text-muted-foreground text-xs">
-              {provider.providerType.replace("_", " ")} &bull; {provider.operatingMode} &bull;{" "}
+              {provider.providerType.replace("_", " ")} &bull;{" "}
+              {provider.operatingMode ? `${provider.operatingMode} \u2022 ` : ""}
               {provider.serviceCity}, {provider.serviceDistrict} ({provider.serviceRadiusKm} km)
             </p>
           </div>

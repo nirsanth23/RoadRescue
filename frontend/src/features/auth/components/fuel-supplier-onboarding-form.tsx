@@ -3,8 +3,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { FuelSupplierOnboardingPayload, FuelType, ProviderCommonPayload } from "../types";
+import type { FuelSupplierOnboardingPayload, FuelType } from "../types";
 import { ProviderCommonFields } from "./provider-common-fields";
+import {
+  createInitialProviderCommonState,
+  type ProviderCommonFormState,
+  validateAndBuildProviderCommonPayload,
+} from "./provider-common-utils";
 
 const FUEL_OPTIONS: { value: FuelType; label: string }[] = [
   { value: "PETROL_92", label: "Petrol 92" },
@@ -28,29 +33,14 @@ export function FuelSupplierOnboardingForm({
   fieldErrors,
   onSubmit,
 }: FuelSupplierOnboardingFormProps) {
-  const [common, setCommon] = React.useState<ProviderCommonPayload>({
-    fullName: initialFullName,
-    phoneNumber: "",
-    preferredLanguage: "EN",
-    operatingMode: "INDIVIDUAL",
-    displayName: "",
-    businessName: "",
-    businessRegistrationNumber: "",
-    nationalIdNumber: "",
-    serviceCity: "",
-    serviceDistrict: "",
-    serviceRadiusKm: 15,
-    supportedVehicleCategories: ["MOTORCYCLE", "THREE_WHEELER", "CAR", "MINIVAN"],
-  });
+  const [common, setCommon] = React.useState<ProviderCommonFormState>(() =>
+    createInitialProviderCommonState(initialFullName),
+  );
   const [fuelStationAffiliation, setFuelStationAffiliation] = React.useState("");
   const [deliveryVehicleRegistration, setDeliveryVehicleRegistration] = React.useState("");
   const [fuelTransportPermitNumber, setFuelTransportPermitNumber] = React.useState("");
   const [driversLicenceNumber, setDriversLicenceNumber] = React.useState("");
-  const [maxContainerLitres, setMaxContainerLitres] = React.useState(50);
-  const [supportedFuelTypes, setSupportedFuelTypes] = React.useState<FuelType[]>([
-    "PETROL_92",
-    "AUTO_DIESEL",
-  ]);
+  const [supportedFuelTypes, setSupportedFuelTypes] = React.useState<FuelType[]>([]);
   const [validationError, setValidationError] = React.useState<string | null>(null);
 
   function toggleFuelType(fuelType: FuelType) {
@@ -61,26 +51,14 @@ export function FuelSupplierOnboardingForm({
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (
-      !common.fullName.trim() ||
-      !common.displayName.trim() ||
-      !common.phoneNumber.trim() ||
-      !common.nationalIdNumber.trim() ||
-      !common.serviceCity.trim() ||
-      !common.serviceDistrict.trim()
-    ) {
-      setValidationError("Complete all required contact, identity, and service location fields.");
+    const commonResult = validateAndBuildProviderCommonPayload(common, {
+      requireOperatingMode: false,
+    });
+    if ("error" in commonResult) {
+      setValidationError(commonResult.error);
       return;
     }
-    if (
-      common.operatingMode === "BUSINESS" &&
-      (!common.businessName?.trim() || !common.businessRegistrationNumber?.trim())
-    ) {
-      setValidationError(
-        "Registered fuel businesses must provide a business name and registration number.",
-      );
-      return;
-    }
+
     if (
       !deliveryVehicleRegistration.trim() ||
       !fuelTransportPermitNumber.trim() ||
@@ -98,19 +76,11 @@ export function FuelSupplierOnboardingForm({
 
     setValidationError(null);
     onSubmit({
-      common: {
-        ...common,
-        fullName: common.fullName.trim(),
-        displayName: common.displayName.trim(),
-        phoneNumber: common.phoneNumber.trim(),
-        businessName: common.businessName?.trim() || undefined,
-        businessRegistrationNumber: common.businessRegistrationNumber?.trim() || undefined,
-      },
+      common: commonResult.payload,
       fuelStationAffiliation: fuelStationAffiliation.trim() || undefined,
       deliveryVehicleRegistration: deliveryVehicleRegistration.trim(),
       fuelTransportPermitNumber: fuelTransportPermitNumber.trim(),
       driversLicenceNumber: driversLicenceNumber.trim(),
-      maxContainerLitres,
       supportedFuelTypes,
     });
   }
@@ -128,11 +98,11 @@ export function FuelSupplierOnboardingForm({
         value={common}
         onChange={setCommon}
         fieldErrors={fieldErrors}
-        individualHint="Individual emergency fuel courier operating with safety permits."
+        showOperatingMode={false}
       />
 
       <div className="border-t pt-5">
-        <h3 className="text-base font-semibold">Fuel Safety Permits &amp; Delivery Capacity</h3>
+        <h3 className="text-base font-semibold">Fuel Safety Permits &amp; Delivery Grades</h3>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="fuel-permit" required>
@@ -171,26 +141,10 @@ export function FuelSupplierOnboardingForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="fuel-capacity" required>
-              Approved container capacity (litres)
-            </Label>
-            <Input
-              id="fuel-capacity"
-              type="number"
-              min={5}
-              max={5000}
-              value={maxContainerLitres}
-              onChange={(e) => setMaxContainerLitres(Number(e.target.value) || 5)}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="fuel-station">
-              Partner fuel station name (optional for individual couriers)
-            </Label>
+            <Label htmlFor="fuel-station">Partner fuel station name</Label>
             <Input
               id="fuel-station"
+              placeholder="Optional"
               value={fuelStationAffiliation}
               onChange={(e) => setFuelStationAffiliation(e.target.value)}
             />

@@ -5,14 +5,14 @@ export type OperatingMode = "INDIVIDUAL" | "BUSINESS";
 export type ApprovalStatus = "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "SUSPENDED";
 export type PreferredLanguage = "EN" | "TA" | "SI";
 export type VehicleCategory = "MOTORCYCLE" | "THREE_WHEELER" | "CAR" | "MINIVAN";
-export type OnboardingStatus = "ROLE_SYNC_PENDING" | "COMPLETED";
+export type OnboardingStatus = "INTENT_BOUND" | "ROLE_SYNC_PENDING" | "COMPLETED";
 export type TowTruckType = "FLATBED" | "WHEEL_LIFT" | "INTEGRATED" | "HEAVY_RECOVERY";
 export type FuelType = "PETROL_92" | "PETROL_95" | "AUTO_DIESEL" | "SUPER_DIESEL";
 
 export interface ProviderSummary {
   id: string;
   providerType: ProviderType;
-  operatingMode: OperatingMode;
+  operatingMode: OperatingMode | null;
   approvalStatus: ApprovalStatus;
   displayName: string;
   businessName: string | null;
@@ -59,17 +59,16 @@ export interface CustomerOnboardingPayload {
   fullName: string;
   phoneNumber: string;
   preferredLanguage: PreferredLanguage;
-  city?: string;
-  emergencyContactName?: string;
-  emergencyContactPhone?: string;
-  defaultVehicleCategory?: VehicleCategory;
+  city: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
 }
 
 export interface ProviderCommonPayload {
   fullName: string;
   phoneNumber: string;
   preferredLanguage: PreferredLanguage;
-  operatingMode: OperatingMode;
+  operatingMode?: OperatingMode;
   displayName: string;
   businessName?: string;
   businessRegistrationNumber?: string;
@@ -105,8 +104,13 @@ export interface FuelSupplierOnboardingPayload {
   deliveryVehicleRegistration: string;
   fuelTransportPermitNumber: string;
   driversLicenceNumber: string;
-  maxContainerLitres: number;
   supportedFuelTypes: FuelType[];
+}
+
+export interface RegistrationIntentResponse {
+  intentToken: string;
+  intendedRole: OnboardingRole;
+  expiresAt: string;
 }
 
 export const PORTAL_PATHS: Record<UserRole, string> = {

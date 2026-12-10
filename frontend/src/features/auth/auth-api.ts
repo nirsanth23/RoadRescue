@@ -5,13 +5,24 @@ import type {
   CustomerOnboardingPayload,
   FuelSupplierOnboardingPayload,
   MechanicOnboardingPayload,
+  OnboardingRole,
   PortalOverview,
   ProviderStatusDetail,
+  RegistrationIntentResponse,
   TowingOnboardingPayload,
   UserRole,
 } from "./types";
 
 export const AUTH_SESSION_QUERY_KEY = ["auth", "session"] as const;
+
+export function createRegistrationIntent(
+  intendedRole: OnboardingRole,
+): Promise<RegistrationIntentResponse> {
+  return apiFetch<RegistrationIntentResponse>("/api/v1/auth/registration-intents", {
+    method: "POST",
+    body: JSON.stringify({ intendedRole }),
+  });
+}
 
 export function fetchAuthSession(accessToken: string): Promise<AuthSession> {
   return apiFetch<AuthSession>("/api/v1/auth/me", undefined, accessToken);
@@ -24,6 +35,28 @@ export function useAuthSession(accessToken?: string) {
     enabled: Boolean(accessToken),
     retry: false,
     staleTime: 15_000,
+  });
+}
+
+export function useConfirmRegistrationIntent(accessToken?: string) {
+  return useMutation({
+    mutationFn: (intentToken: string) =>
+      apiFetch<AuthSession>(
+        "/api/v1/onboarding/intent/confirm",
+        { method: "POST", body: JSON.stringify({ intentToken }) },
+        accessToken,
+      ),
+  });
+}
+
+export function useRecoverRegistrationIntent(accessToken?: string) {
+  return useMutation({
+    mutationFn: (intendedRole: OnboardingRole) =>
+      apiFetch<AuthSession>(
+        "/api/v1/onboarding/intent/recover",
+        { method: "POST", body: JSON.stringify({ intendedRole }) },
+        accessToken,
+      ),
   });
 }
 

@@ -1,12 +1,8 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type {
-  OperatingMode,
-  PreferredLanguage,
-  ProviderCommonPayload,
-  VehicleCategory,
-} from "../types";
+import type { PreferredLanguage, VehicleCategory } from "../types";
+import type { ProviderCommonFormState } from "./provider-common-utils";
 
 const VEHICLE_OPTIONS: { value: VehicleCategory; label: string }[] = [
   { value: "MOTORCYCLE", label: "Motorcycles" },
@@ -16,21 +12,23 @@ const VEHICLE_OPTIONS: { value: VehicleCategory; label: string }[] = [
 ];
 
 interface ProviderCommonFieldsProps {
-  value: ProviderCommonPayload;
-  onChange: (next: ProviderCommonPayload) => void;
+  value: ProviderCommonFormState;
+  onChange: (next: ProviderCommonFormState) => void;
   fieldErrors?: Record<string, string>;
-  individualHint: string;
+  individualHint?: string;
+  showOperatingMode?: boolean;
 }
 
 export function ProviderCommonFields({
   value,
   onChange,
   fieldErrors,
-  individualHint,
+  individualHint = "",
+  showOperatingMode = true,
 }: ProviderCommonFieldsProps) {
-  function updateField<K extends keyof ProviderCommonPayload>(
+  function updateField<K extends keyof ProviderCommonFormState>(
     key: K,
-    fieldValue: ProviderCommonPayload[K],
+    fieldValue: ProviderCommonFormState[K],
   ) {
     onChange({ ...value, [key]: fieldValue });
   }
@@ -43,43 +41,45 @@ export function ProviderCommonFields({
     updateField("supportedVehicleCategories", next);
   }
 
-  const isBusiness = value.operatingMode === "BUSINESS";
+  const isBusiness = showOperatingMode && value.operatingMode === "BUSINESS";
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2">
-        <Label required>How do you operate?</Label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            aria-pressed={!isBusiness}
-            onClick={() => updateField("operatingMode", "INDIVIDUAL" as OperatingMode)}
-            className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
-              !isBusiness
-                ? "border-primary bg-primary/5 ring-primary ring-1"
-                : "border-border hover:bg-accent/50"
-            }`}
-          >
-            <p className="text-sm font-semibold">Individual / Independent</p>
-            <p className="text-muted-foreground mt-0.5 text-xs">{individualHint}</p>
-          </button>
-          <button
-            type="button"
-            aria-pressed={isBusiness}
-            onClick={() => updateField("operatingMode", "BUSINESS" as OperatingMode)}
-            className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
-              isBusiness
-                ? "border-primary bg-primary/5 ring-primary ring-1"
-                : "border-border hover:bg-accent/50"
-            }`}
-          >
-            <p className="text-sm font-semibold">Registered Business</p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              Garage, fleet operator, or station with a business registration number.
-            </p>
-          </button>
+      {showOperatingMode ? (
+        <div className="space-y-2">
+          <Label required>How do you operate?</Label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              aria-pressed={value.operatingMode === "INDIVIDUAL"}
+              onClick={() => updateField("operatingMode", "INDIVIDUAL")}
+              className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                value.operatingMode === "INDIVIDUAL"
+                  ? "border-primary bg-primary/5 ring-primary ring-1"
+                  : "border-border hover:bg-accent/50"
+              }`}
+            >
+              <p className="text-sm font-semibold">Individual / Independent</p>
+              <p className="text-muted-foreground mt-0.5 text-xs">{individualHint}</p>
+            </button>
+            <button
+              type="button"
+              aria-pressed={isBusiness}
+              onClick={() => updateField("operatingMode", "BUSINESS")}
+              className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                isBusiness
+                  ? "border-primary bg-primary/5 ring-primary ring-1"
+                  : "border-border hover:bg-accent/50"
+              }`}
+            >
+              <p className="text-sm font-semibold">Registered Business</p>
+              <p className="text-muted-foreground mt-0.5 text-xs">
+                Garage, fleet operator, or station with a business registration number.
+              </p>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -150,7 +150,7 @@ export function ProviderCommonFields({
               </Label>
               <Input
                 id="prov-bizName"
-                value={value.businessName ?? ""}
+                value={value.businessName}
                 onChange={(e) => updateField("businessName", e.target.value)}
                 required
               />
@@ -162,7 +162,7 @@ export function ProviderCommonFields({
               </Label>
               <Input
                 id="prov-brn"
-                value={value.businessRegistrationNumber ?? ""}
+                value={value.businessRegistrationNumber}
                 onChange={(e) => updateField("businessRegistrationNumber", e.target.value)}
                 required
               />
@@ -205,10 +205,14 @@ export function ProviderCommonFields({
             type="number"
             min={1}
             max={200}
+            placeholder="e.g. 15"
             value={value.serviceRadiusKm}
-            onChange={(e) => updateField("serviceRadiusKm", Number(e.target.value) || 1)}
+            onChange={(e) => updateField("serviceRadiusKm", e.target.value)}
             required
           />
+          {fieldErrors?.["common.serviceRadiusKm"] ? (
+            <p className="text-destructive text-xs">{fieldErrors["common.serviceRadiusKm"]}</p>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">

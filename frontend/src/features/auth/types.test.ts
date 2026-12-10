@@ -4,10 +4,11 @@ import {
   canAttemptCallbackRecovery,
   clearAuthBrowserState,
   clearCallbackRecoveryState,
-  consumeRegistrationIntent,
+  clearRegistrationIntentToken,
   isRecoverableCallbackStateError,
+  peekRegistrationIntentToken,
   recordCallbackRecoveryAttempt,
-  saveRegistrationIntent,
+  saveRegistrationIntentToken,
 } from "./oidc-config";
 import { resolvePostAuthDestination, type AuthSession } from "./types";
 
@@ -58,31 +59,31 @@ describe("resolvePostAuthDestination", () => {
   });
 });
 
-describe("registration intent and oidc browser storage", () => {
-  it("preserves non-sensitive registration intent across tabs without storing OIDC tokens in localStorage", () => {
+describe("registration intent token and oidc browser storage", () => {
+  it("preserves signed registration intent tokens across tabs without storing OIDC tokens in localStorage", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
 
-    saveRegistrationIntent("FUEL_SUPPLIER", 1_000);
+    saveRegistrationIntentToken("signedPayload.hmacSig", 1_000);
     expect(Object.keys(window.localStorage).some((key) => key.startsWith("oidc."))).toBe(false);
 
     // Simulate opening verification link in a fresh browser tab with empty sessionStorage.
     window.sessionStorage.clear();
-    expect(consumeRegistrationIntent(1_500)).toBe("FUEL_SUPPLIER");
+    expect(peekRegistrationIntentToken(1_500)).toBe("signedPayload.hmacSig");
 
-    // Cleanup removes intent from both storages.
+    clearRegistrationIntentToken();
     clearAuthBrowserState();
-    expect(window.localStorage.getItem("roadrescue.registration_intent")).toBeNull();
-    expect(window.sessionStorage.getItem("roadrescue.registration_intent")).toBeNull();
+    expect(window.localStorage.getItem("roadrescue.registration_intent_token")).toBeNull();
+    expect(window.sessionStorage.getItem("roadrescue.registration_intent_token")).toBeNull();
   });
 
-  it("ignores expired cross-tab registration intents", () => {
+  it("ignores expired cross-tab registration intent tokens", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
 
-    saveRegistrationIntent("MECHANIC", 1_000);
+    saveRegistrationIntentToken("signedPayload.hmacSig", 1_000);
     window.sessionStorage.clear();
-    expect(consumeRegistrationIntent(1_000 + 31 * 60 * 1000)).toBeNull();
+    expect(peekRegistrationIntentToken(1_000 + 31 * 60 * 1000)).toBeNull();
   });
 
   it("keeps OIDC userStore and stateStore bound to sessionStorage", async () => {
@@ -109,7 +110,6 @@ describe("registration intent and oidc browser storage", () => {
     recordCallbackRecoveryAttempt(10_000);
     expect(canAttemptCallbackRecovery(10_500)).toBe(false);
 
-    // Resets cleanly after recovery completion or expiry window.
     clearCallbackRecoveryState();
     expect(canAttemptCallbackRecovery(10_500)).toBe(true);
   });

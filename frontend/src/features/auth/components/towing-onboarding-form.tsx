@@ -4,8 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type { ProviderCommonPayload, TowingOnboardingPayload, TowTruckType } from "../types";
+import type { TowingOnboardingPayload, TowTruckType } from "../types";
 import { ProviderCommonFields } from "./provider-common-fields";
+import {
+  createInitialProviderCommonState,
+  type ProviderCommonFormState,
+  validateAndBuildProviderCommonPayload,
+} from "./provider-common-utils";
 
 interface TowingOnboardingFormProps {
   initialFullName: string;
@@ -22,49 +27,26 @@ export function TowingOnboardingForm({
   fieldErrors,
   onSubmit,
 }: TowingOnboardingFormProps) {
-  const [common, setCommon] = React.useState<ProviderCommonPayload>({
-    fullName: initialFullName,
-    phoneNumber: "",
-    preferredLanguage: "EN",
-    operatingMode: "BUSINESS",
-    displayName: "",
-    businessName: "",
-    businessRegistrationNumber: "",
-    nationalIdNumber: "",
-    serviceCity: "",
-    serviceDistrict: "",
-    serviceRadiusKm: 35,
-    supportedVehicleCategories: ["CAR", "MINIVAN"],
-  });
+  const [common, setCommon] = React.useState<ProviderCommonFormState>(() =>
+    createInitialProviderCommonState(initialFullName, "BUSINESS"),
+  );
   const [vehicleRegistrationNumber, setVehicleRegistrationNumber] = React.useState("");
   const [towTruckType, setTowTruckType] = React.useState<TowTruckType>("FLATBED");
   const [commercialDriverLicenceNumber, setCommercialDriverLicenceNumber] = React.useState("");
   const [carrierPermitNumber, setCarrierPermitNumber] = React.useState("");
-  const [maxLoadTonnes, setMaxLoadTonnes] = React.useState("3.5");
+  const [maxLoadTonnes, setMaxLoadTonnes] = React.useState("");
   const [validationError, setValidationError] = React.useState<string | null>(null);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (
-      !common.fullName.trim() ||
-      !common.displayName.trim() ||
-      !common.phoneNumber.trim() ||
-      !common.nationalIdNumber.trim() ||
-      !common.serviceCity.trim() ||
-      !common.serviceDistrict.trim()
-    ) {
-      setValidationError("Complete all required contact, identity, and service location fields.");
+    const commonResult = validateAndBuildProviderCommonPayload(common, {
+      requireOperatingMode: true,
+    });
+    if ("error" in commonResult) {
+      setValidationError(commonResult.error);
       return;
     }
-    if (
-      common.operatingMode === "BUSINESS" &&
-      (!common.businessName?.trim() || !common.businessRegistrationNumber?.trim())
-    ) {
-      setValidationError(
-        "Registered businesses must provide a business name and registration number.",
-      );
-      return;
-    }
+
     if (
       !vehicleRegistrationNumber.trim() ||
       !commercialDriverLicenceNumber.trim() ||
@@ -76,21 +58,21 @@ export function TowingOnboardingForm({
       return;
     }
 
+    const loadRaw = maxLoadTonnes.trim();
+    const parsedLoad = Number(loadRaw);
+    if (!loadRaw || !Number.isFinite(parsedLoad) || parsedLoad < 0.5 || parsedLoad > 50) {
+      setValidationError("Enter a maximum load capacity between 0.5 and 50 tonnes.");
+      return;
+    }
+
     setValidationError(null);
     onSubmit({
-      common: {
-        ...common,
-        fullName: common.fullName.trim(),
-        displayName: common.displayName.trim(),
-        phoneNumber: common.phoneNumber.trim(),
-        businessName: common.businessName?.trim() || undefined,
-        businessRegistrationNumber: common.businessRegistrationNumber?.trim() || undefined,
-      },
+      common: commonResult.payload,
       vehicleRegistrationNumber: vehicleRegistrationNumber.trim(),
       towTruckType,
       commercialDriverLicenceNumber: commercialDriverLicenceNumber.trim(),
       carrierPermitNumber: carrierPermitNumber.trim(),
-      maxLoadTonnes: Number(maxLoadTonnes) || 3.5,
+      maxLoadTonnes: parsedLoad,
     });
   }
 
@@ -176,10 +158,14 @@ export function TowingOnboardingForm({
               step="0.5"
               min="0.5"
               max="50"
+              placeholder="e.g. 3.5"
               value={maxLoadTonnes}
               onChange={(e) => setMaxLoadTonnes(e.target.value)}
               required
             />
+            {fieldErrors?.maxLoadTonnes ? (
+              <p className="text-destructive text-xs">{fieldErrors.maxLoadTonnes}</p>
+            ) : null}
           </div>
         </div>
       </div>

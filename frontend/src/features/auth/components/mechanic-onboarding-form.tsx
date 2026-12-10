@@ -3,8 +3,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { MechanicOnboardingPayload, ProviderCommonPayload } from "../types";
+import type { MechanicOnboardingPayload } from "../types";
 import { ProviderCommonFields } from "./provider-common-fields";
+import {
+  createInitialProviderCommonState,
+  type ProviderCommonFormState,
+  validateAndBuildProviderCommonPayload,
+} from "./provider-common-utils";
 
 const MECHANIC_SPECIALIZATIONS = [
   "ENGINE",
@@ -30,26 +35,15 @@ export function MechanicOnboardingForm({
   fieldErrors,
   onSubmit,
 }: MechanicOnboardingFormProps) {
-  const [common, setCommon] = React.useState<ProviderCommonPayload>({
-    fullName: initialFullName,
-    phoneNumber: "",
-    preferredLanguage: "EN",
-    operatingMode: "INDIVIDUAL",
-    displayName: "",
-    businessName: "",
-    businessRegistrationNumber: "",
-    nationalIdNumber: "",
-    serviceCity: "",
-    serviceDistrict: "",
-    serviceRadiusKm: 15,
-    supportedVehicleCategories: ["MOTORCYCLE", "CAR"],
-  });
+  const [common, setCommon] = React.useState<ProviderCommonFormState>(() =>
+    createInitialProviderCommonState(initialFullName, "INDIVIDUAL"),
+  );
   const [mobileServiceAvailable, setMobileServiceAvailable] = React.useState(true);
   const [workshopAddress, setWorkshopAddress] = React.useState("");
   const [specializations, setSpecializations] = React.useState<string[]>(["GENERAL"]);
   const [tradeCertificateNumber, setTradeCertificateNumber] = React.useState("");
   const [driversLicenceNumber, setDriversLicenceNumber] = React.useState("");
-  const [yearsOfExperience, setYearsOfExperience] = React.useState(2);
+  const [yearsOfExperience, setYearsOfExperience] = React.useState("");
   const [validationError, setValidationError] = React.useState<string | null>(null);
 
   function toggleSpecialization(spec: string) {
@@ -60,30 +54,14 @@ export function MechanicOnboardingForm({
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (
-      !common.fullName.trim() ||
-      !common.displayName.trim() ||
-      !common.phoneNumber.trim() ||
-      !common.nationalIdNumber.trim() ||
-      !common.serviceCity.trim() ||
-      !common.serviceDistrict.trim()
-    ) {
-      setValidationError("Complete all required contact, identity, and service location fields.");
+    const commonResult = validateAndBuildProviderCommonPayload(common, {
+      requireOperatingMode: true,
+    });
+    if ("error" in commonResult) {
+      setValidationError(commonResult.error);
       return;
     }
-    if (
-      common.operatingMode === "BUSINESS" &&
-      (!common.businessName?.trim() || !common.businessRegistrationNumber?.trim())
-    ) {
-      setValidationError(
-        "Registered businesses must provide a business name and registration number.",
-      );
-      return;
-    }
-    if (common.supportedVehicleCategories.length === 0) {
-      setValidationError("Select at least one supported vehicle category.");
-      return;
-    }
+
     if (specializations.length === 0) {
       setValidationError("Select at least one mechanic specialization.");
       return;
@@ -99,22 +77,27 @@ export function MechanicOnboardingForm({
       return;
     }
 
+    const experienceRaw = yearsOfExperience.trim();
+    const parsedExperience = Number(experienceRaw);
+    if (
+      !experienceRaw ||
+      !Number.isInteger(parsedExperience) ||
+      parsedExperience < 0 ||
+      parsedExperience > 70
+    ) {
+      setValidationError("Enter years of experience between 0 and 70.");
+      return;
+    }
+
     setValidationError(null);
     onSubmit({
-      common: {
-        ...common,
-        fullName: common.fullName.trim(),
-        displayName: common.displayName.trim(),
-        phoneNumber: common.phoneNumber.trim(),
-        businessName: common.businessName?.trim() || undefined,
-        businessRegistrationNumber: common.businessRegistrationNumber?.trim() || undefined,
-      },
+      common: commonResult.payload,
       mobileServiceAvailable,
       workshopAddress: workshopAddress.trim() || undefined,
       specializations,
       tradeCertificateNumber: tradeCertificateNumber.trim() || undefined,
       driversLicenceNumber: driversLicenceNumber.trim() || undefined,
-      yearsOfExperience,
+      yearsOfExperience: parsedExperience,
     });
   }
 
@@ -188,9 +171,14 @@ export function MechanicOnboardingForm({
                 type="number"
                 min={0}
                 max={70}
+                placeholder="e.g. 5"
                 value={yearsOfExperience}
-                onChange={(e) => setYearsOfExperience(Number(e.target.value) || 0)}
+                onChange={(e) => setYearsOfExperience(e.target.value)}
+                required
               />
+              {fieldErrors?.yearsOfExperience ? (
+                <p className="text-destructive text-xs">{fieldErrors.yearsOfExperience}</p>
+              ) : null}
             </div>
           </div>
 

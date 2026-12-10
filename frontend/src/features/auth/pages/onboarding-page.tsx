@@ -1,15 +1,20 @@
 import React from "react";
-import { RefreshCw } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CarFront, Fuel, RefreshCw, ShieldAlert, Truck, Wrench } from "lucide-react";
 import { useNavigate } from "react-router";
 import { AuthPageShell } from "@/components/layout/auth-page-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/api-client";
 import {
+  AUTH_SESSION_QUERY_KEY,
+  useConfirmRegistrationIntent,
   useCustomerOnboarding,
   useFuelSupplierOnboarding,
   useMechanicOnboarding,
+  useRecoverRegistrationIntent,
   useRetryOnboarding,
   useTowingOnboarding,
 } from "../auth-api";
@@ -17,30 +22,97 @@ import { CustomerOnboardingForm } from "../components/customer-onboarding-form";
 import { FuelSupplierOnboardingForm } from "../components/fuel-supplier-onboarding-form";
 import { MechanicOnboardingForm } from "../components/mechanic-onboarding-form";
 import { TowingOnboardingForm } from "../components/towing-onboarding-form";
-import { clearAuthBrowserState, consumeRegistrationIntent } from "../oidc-config";
+import {
+  clearAuthBrowserState,
+  clearRegistrationIntentToken,
+  peekRegistrationIntentToken,
+} from "../oidc-config";
 import { type AuthSession, type OnboardingRole, resolvePostAuthDestination } from "../types";
 import { useRoadRescueAuth } from "../use-roadrescue-auth";
 
-const ROLE_TABS: { role: OnboardingRole; label: string }[] = [
-  { role: "CUSTOMER", label: "Customer / Driver" },
-  { role: "MECHANIC", label: "Mechanic" },
-  { role: "TOWING_PROVIDER", label: "Towing Provider" },
-  { role: "FUEL_SUPPLIER", label: "Fuel Supplier" },
-];
+const PORTAL_META: Record<
+  OnboardingRole,
+  {
+    title: string;
+    badge: string;
+    description: string;
+    icon: typeof CarFront;
+  }
+> = {
+  CUSTOMER: {
+    title: "Customer / Driver Setup",
+    badge: "Customer Portal",
+    description:
+      "Complete your mandatory contact and emergency details to enter the Customer Portal.",
+    icon: CarFront,
+  },
+  MECHANIC: {
+    title: "Mechanic Application",
+    badge: "Mechanic Portal",
+    description:
+      "Provide your workshop or mobile service credentials for administrator verification before accepting jobs.",
+    icon: Wrench,
+  },
+  TOWING_PROVIDER: {
+    title: "Towing Provider Application",
+    badge: "Towing Provider Portal",
+    description:
+      "Provide your recovery vehicle and commercial carrier licence details for administrator verification.",
+    icon: Truck,
+  },
+  FUEL_SUPPLIER: {
+    title: "Fuel Supplier Application",
+    badge: "Fuel Supplier Portal",
+    description:
+      "Provide your fuel transport permit, licence, and delivery grade details for administrator verification.",
+    icon: Fuel,
+  },
+};
+
+function extractError(err: unknown): {
+  message: string | null;
+  fieldErrors?: Record<string, string>;
+} {
+  if (!err) {
+    return { message: null };
+  }
+  if (err instanceof ApiError) {
+    return {
+      message: err.detail ?? err.message,
+      fieldErrors: err.fieldErrors,
+    };
+  }
+  if (err instanceof Error) {
+    return { message: err.message };
+  }
+  return { message: "Onboarding request failed." };
+}
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const { oidc, accessToken, session, isSessionLoading, refetchSession, refreshTokens, signIn } =
-    useRoadRescueAuth();
-  const [selectedRole, setSelectedRole] = React.useState<OnboardingRole>(
-    () => consumeRegistrationIntent() ?? "CUSTOMER",
-  );
+  const queryClient = useQueryClient();
+  const {
+    oidc,
+    accessToken,
+    session,
+    isSessionLoading,
+    refetchSession,
+    refreshTokens,
+    signIn,
+    signOut,
+  } = useRoadRescueAuth();
 
+  const confirmIntentMutation = useConfirmRegistrationIntent(accessToken);
+  const recoverIntentMutation = useRecoverRegistrationIntent(accessToken);
   const customerMutation = useCustomerOnboarding(accessToken);
   const mechanicMutation = useMechanicOnboarding(accessToken);
   const towingMutation = useTowingOnboarding(accessToken);
   const fuelMutation = useFuelSupplierOnboarding(accessToken);
   const retryMutation = useRetryOnboarding(accessToken);
+
+  const confirmTriggeredRef = React.useRef(false);
+  const [recoveryChoice, setRecoveryChoice] = React.useState<OnboardingRole | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (oidc.isLoading || isSessionLoading) {
@@ -60,8 +132,45 @@ export function OnboardingPage() {
     if (session.onboardingStatus === "COMPLETED" && session.primaryRole) {
       clearAuthBrowserState();
       void navigate(resolvePostAuthDestination(session), { replace: true });
+      return;
     }
-  }, [oidc.isLoading, oidc.isAuthenticated, isSessionLoading, session, navigate, signIn]);
+
+    if (!session.primaryRole && accessToken && !confirmTriggeredRef.current) {
+      const pendingToken = peekRegistrationIntentToken();
+      if (!pendingToken) {
+        return;
+      }
+
+      confirmTriggeredRef.current = true;
+
+      void (async () => {
+        try {
+          const boundSession = await confirmIntentMutation.mutateAsync(pendingToken);
+          clearRegistrationIntentToken();
+          queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken], boundSession);
+        } catch (err) {
+          clearRegistrationIntentToken();
+          const detail = extractError(err).message;
+          setRecoveryNotice(
+            detail ??
+              "Your original registration track could not be verified automatically. Confirm your intended portal below to continue.",
+          );
+          await refetchSession();
+        }
+      })();
+    }
+  }, [
+    oidc.isLoading,
+    oidc.isAuthenticated,
+    isSessionLoading,
+    session,
+    accessToken,
+    confirmIntentMutation,
+    queryClient,
+    refetchSession,
+    navigate,
+    signIn,
+  ]);
 
   async function finalizeOnboarding(completedSession: AuthSession) {
     clearAuthBrowserState();
@@ -75,35 +184,23 @@ export function OnboardingPage() {
     }
   }
 
-  function extractError(err: unknown): {
-    message: string | null;
-    fieldErrors?: Record<string, string>;
-  } {
-    if (!err) {
-      return { message: null };
+  function handleRecoverySubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!recoveryChoice) {
+      return;
     }
-    if (err instanceof ApiError) {
-      return {
-        message: err.detail ?? err.message,
-        fieldErrors: err.fieldErrors,
-      };
-    }
-    if (err instanceof Error) {
-      return { message: err.message };
-    }
-    return { message: "Onboarding request failed." };
+    recoverIntentMutation.mutate(recoveryChoice, {
+      onSuccess: (boundSession) => {
+        clearRegistrationIntentToken();
+        if (accessToken) {
+          queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken], boundSession);
+        }
+        void refetchSession();
+      },
+    });
   }
 
-  const activeError =
-    selectedRole === "CUSTOMER"
-      ? extractError(customerMutation.error)
-      : selectedRole === "MECHANIC"
-        ? extractError(mechanicMutation.error)
-        : selectedRole === "TOWING_PROVIDER"
-          ? extractError(towingMutation.error)
-          : extractError(fuelMutation.error);
-
-  if (oidc.isLoading || isSessionLoading || !session) {
+  if (oidc.isLoading || isSessionLoading || confirmIntentMutation.isPending || !session) {
     return (
       <AuthPageShell
         title="Complete Your Profile"
@@ -111,7 +208,11 @@ export function OnboardingPage() {
       >
         <div className="flex items-center gap-3 py-4 text-sm">
           <Spinner label="Loading onboarding state" />
-          <span>Loading your verified Keycloak identity...</span>
+          <span>
+            {confirmIntentMutation.isPending
+              ? "Verifying your selected registration portal..."
+              : "Loading your verified Keycloak identity..."}
+          </span>
         </div>
       </AuthPageShell>
     );
@@ -156,122 +257,203 @@ export function OnboardingPage() {
     );
   }
 
+  if (!session.primaryRole) {
+    const recoverErr = extractError(recoverIntentMutation.error).message;
+    return (
+      <AuthPageShell
+        title="Confirm Your Registration Portal"
+        description="Your original registration selection was unavailable or expired (for example, after clearing browser storage or verifying in another browser)."
+        maxWidthClass="max-w-2xl"
+      >
+        <form onSubmit={handleRecoverySubmit} className="space-y-5" noValidate>
+          {recoveryNotice || recoverErr ? (
+            <Alert variant={recoverErr ? "destructive" : "warning"}>
+              <AlertTitle>
+                {recoverErr
+                  ? "Unable to lock portal selection"
+                  : "Registration portal confirmation required"}
+              </AlertTitle>
+              <AlertDescription>{recoverErr ?? recoveryNotice}</AlertDescription>
+            </Alert>
+          ) : (
+            <Alert variant="info">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <AlertTitle>One-Time Portal Binding</AlertTitle>
+                  <AlertDescription>
+                    Choose the exact account type you intended to register for. Once confirmed, it
+                    is permanently locked to your account.
+                  </AlertDescription>
+                </div>
+              </div>
+            </Alert>
+          )}
+
+          <fieldset className="space-y-2.5">
+            <legend className="text-foreground text-sm font-medium">
+              Select the registration portal you started with{" "}
+              <span className="text-destructive">*</span>
+            </legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(Object.keys(PORTAL_META) as OnboardingRole[]).map((role) => {
+                const meta = PORTAL_META[role];
+                const Icon = meta.icon;
+                const selected = recoveryChoice === role;
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setRecoveryChoice(role)}
+                    className={`focus-visible:ring-ring rounded-lg border p-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                      selected
+                        ? "border-primary bg-primary/5 ring-primary ring-1"
+                        : "border-border hover:bg-accent/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Icon className="text-primary h-4 w-4" aria-hidden="true" />
+                      <span className="text-sm font-semibold">{meta.badge}</span>
+                    </div>
+                    <p className="text-muted-foreground mt-1 text-xs">{meta.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <Button type="submit" disabled={!recoveryChoice || recoverIntentMutation.isPending}>
+              {recoverIntentMutation.isPending
+                ? "Locking portal track..."
+                : "Confirm Portal & Continue"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => void signOut()}>
+              Sign out and restart
+            </Button>
+          </div>
+        </form>
+      </AuthPageShell>
+    );
+  }
+
+  if (session.primaryRole === "ADMIN") {
+    return null;
+  }
+
+  const boundRole = session.primaryRole;
+  const meta = PORTAL_META[boundRole];
+  const Icon = meta.icon;
+
+  const activeError =
+    boundRole === "CUSTOMER"
+      ? extractError(customerMutation.error)
+      : boundRole === "MECHANIC"
+        ? extractError(mechanicMutation.error)
+        : boundRole === "TOWING_PROVIDER"
+          ? extractError(towingMutation.error)
+          : extractError(fuelMutation.error);
+
   return (
     <AuthPageShell
-      title="Complete your RoadRescue profile"
-      description={`Signed in cleanly as ${session.email}. Select your portal track and provide required profile details.`}
+      title={meta.title}
+      description={`Signed in as ${session.email}. ${meta.description}`}
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-6">
-        <div
-          className="flex flex-wrap gap-2 border-b pb-4"
-          role="tablist"
-          aria-label="Onboarding role selection"
-        >
-          {ROLE_TABS.map((tab) => {
-            const active = selectedRole === tab.role;
-            return (
-              <button
-                key={tab.role}
-                id={`onboarding-tab-${tab.role}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-controls="onboarding-tabpanel"
-                onClick={() => setSelectedRole(tab.role)}
-                className={`focus-visible:ring-ring rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${
-                  active
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "border-border bg-background text-foreground hover:bg-accent border"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-lg">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">{meta.badge}</p>
+              <p className="text-muted-foreground text-xs">
+                Locked registration track for {session.email}
+              </p>
+            </div>
+          </div>
+          <Badge variant="secondary" data-testid="locked-onboarding-role">
+            {boundRole.replace("_", " ")}
+          </Badge>
         </div>
 
-        <div
-          id="onboarding-tabpanel"
-          role="tabpanel"
-          aria-labelledby={`onboarding-tab-${selectedRole}`}
-        >
-          {selectedRole === "CUSTOMER" ? (
-            <CustomerOnboardingForm
-              initialFullName={session.fullName}
-              isSubmitting={customerMutation.isPending}
-              serverError={activeError.message}
-              fieldErrors={activeError.fieldErrors}
-              onSubmit={(payload) =>
-                customerMutation.mutate(payload, {
-                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                  onError: (err) => {
-                    if (err instanceof ApiError && err.retryable) {
-                      void refetchSession();
-                    }
-                  },
-                })
-              }
-            />
-          ) : null}
+        {boundRole === "CUSTOMER" ? (
+          <CustomerOnboardingForm
+            initialFullName={session.fullName}
+            isSubmitting={customerMutation.isPending}
+            serverError={activeError.message}
+            fieldErrors={activeError.fieldErrors}
+            onSubmit={(payload) =>
+              customerMutation.mutate(payload, {
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                onError: (err) => {
+                  if (err instanceof ApiError && err.retryable) {
+                    void refetchSession();
+                  }
+                },
+              })
+            }
+          />
+        ) : null}
 
-          {selectedRole === "MECHANIC" ? (
-            <MechanicOnboardingForm
-              initialFullName={session.fullName}
-              isSubmitting={mechanicMutation.isPending}
-              serverError={activeError.message}
-              fieldErrors={activeError.fieldErrors}
-              onSubmit={(payload) =>
-                mechanicMutation.mutate(payload, {
-                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                  onError: (err) => {
-                    if (err instanceof ApiError && err.retryable) {
-                      void refetchSession();
-                    }
-                  },
-                })
-              }
-            />
-          ) : null}
+        {boundRole === "MECHANIC" ? (
+          <MechanicOnboardingForm
+            initialFullName={session.fullName}
+            isSubmitting={mechanicMutation.isPending}
+            serverError={activeError.message}
+            fieldErrors={activeError.fieldErrors}
+            onSubmit={(payload) =>
+              mechanicMutation.mutate(payload, {
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                onError: (err) => {
+                  if (err instanceof ApiError && err.retryable) {
+                    void refetchSession();
+                  }
+                },
+              })
+            }
+          />
+        ) : null}
 
-          {selectedRole === "TOWING_PROVIDER" ? (
-            <TowingOnboardingForm
-              initialFullName={session.fullName}
-              isSubmitting={towingMutation.isPending}
-              serverError={activeError.message}
-              fieldErrors={activeError.fieldErrors}
-              onSubmit={(payload) =>
-                towingMutation.mutate(payload, {
-                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                  onError: (err) => {
-                    if (err instanceof ApiError && err.retryable) {
-                      void refetchSession();
-                    }
-                  },
-                })
-              }
-            />
-          ) : null}
+        {boundRole === "TOWING_PROVIDER" ? (
+          <TowingOnboardingForm
+            initialFullName={session.fullName}
+            isSubmitting={towingMutation.isPending}
+            serverError={activeError.message}
+            fieldErrors={activeError.fieldErrors}
+            onSubmit={(payload) =>
+              towingMutation.mutate(payload, {
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                onError: (err) => {
+                  if (err instanceof ApiError && err.retryable) {
+                    void refetchSession();
+                  }
+                },
+              })
+            }
+          />
+        ) : null}
 
-          {selectedRole === "FUEL_SUPPLIER" ? (
-            <FuelSupplierOnboardingForm
-              initialFullName={session.fullName}
-              isSubmitting={fuelMutation.isPending}
-              serverError={activeError.message}
-              fieldErrors={activeError.fieldErrors}
-              onSubmit={(payload) =>
-                fuelMutation.mutate(payload, {
-                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                  onError: (err) => {
-                    if (err instanceof ApiError && err.retryable) {
-                      void refetchSession();
-                    }
-                  },
-                })
-              }
-            />
-          ) : null}
-        </div>
+        {boundRole === "FUEL_SUPPLIER" ? (
+          <FuelSupplierOnboardingForm
+            initialFullName={session.fullName}
+            isSubmitting={fuelMutation.isPending}
+            serverError={activeError.message}
+            fieldErrors={activeError.fieldErrors}
+            onSubmit={(payload) =>
+              fuelMutation.mutate(payload, {
+                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                onError: (err) => {
+                  if (err instanceof ApiError && err.retryable) {
+                    void refetchSession();
+                  }
+                },
+              })
+            }
+          />
+        ) : null}
       </div>
     </AuthPageShell>
   );
