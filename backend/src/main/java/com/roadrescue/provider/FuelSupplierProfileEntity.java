@@ -41,8 +41,8 @@ public class FuelSupplierProfileEntity {
     @Column(name = "drivers_licence_number", nullable = false, length = 100)
     private String driversLicenceNumber;
 
-    @Column(name = "max_container_litres", nullable = false)
-    private int maxContainerLitres;
+    @Column(name = "max_container_litres")
+    private Integer maxContainerLitres;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "fuel_supplier_fuel_types", joinColumns = @JoinColumn(name = "provider_id"))
@@ -94,11 +94,11 @@ public class FuelSupplierProfileEntity {
         this.driversLicenceNumber = driversLicenceNumber;
     }
 
-    public int getMaxContainerLitres() {
+    public Integer getMaxContainerLitres() {
         return maxContainerLitres;
     }
 
-    public void setMaxContainerLitres(int maxContainerLitres) {
+    public void setMaxContainerLitres(Integer maxContainerLitres) {
         this.maxContainerLitres = maxContainerLitres;
     }
 

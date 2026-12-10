@@ -28,6 +28,8 @@ app:
       issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/roadrescue}
       jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8081/realms/roadrescue/protocol/openid-connect/certs}
       expected-audience: ${KEYCLOAK_EXPECTED_AUDIENCE:roadrescue-api}
+    registration-intent:
+      secret: ${REGISTRATION_INTENT_SECRET:change_me_registration_intent_dev_only_secret_key_2026}
   keycloak:
     admin:
       base-url: ${KEYCLOAK_ADMIN_API_BASE_URL:http://localhost:8081}

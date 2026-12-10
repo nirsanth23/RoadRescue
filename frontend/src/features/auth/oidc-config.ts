@@ -1,32 +1,23 @@
 import { WebStorageStateStore } from "oidc-client-ts";
 import type { AuthProviderProps } from "react-oidc-context";
 import { env } from "@/lib/env";
-import type { OnboardingRole } from "./types";
 
-const REGISTRATION_INTENT_KEY = "roadrescue.registration_intent";
+const LEGACY_REGISTRATION_INTENT_KEY = "roadrescue.registration_intent";
+const REGISTRATION_INTENT_TOKEN_KEY = "roadrescue.registration_intent_token";
 const RETURN_TO_KEY = "roadrescue.return_to";
 const CALLBACK_RECOVERY_KEY = "roadrescue.callback_recovery";
 const REGISTRATION_INTENT_TTL_MS = 30 * 60 * 1000;
 const CALLBACK_RECOVERY_WINDOW_MS = 2 * 60 * 1000;
 const MAX_CALLBACK_RECOVERY_ATTEMPTS = 1;
 
-interface StoredRegistrationIntent {
-  role: OnboardingRole;
+interface StoredRegistrationIntentToken {
+  token: string;
   expiresAt: number;
 }
 
 interface CallbackRecoveryState {
   attempts: number;
   timestamp: number;
-}
-
-function isOnboardingRole(value: unknown): value is OnboardingRole {
-  return (
-    value === "CUSTOMER" ||
-    value === "MECHANIC" ||
-    value === "TOWING_PROVIDER" ||
-    value === "FUEL_SUPPLIER"
-  );
 }
 
 function createSessionStore(): WebStorageStateStore {
@@ -56,36 +47,36 @@ export function buildOidcConfig(): AuthProviderProps {
   };
 }
 
-export function saveRegistrationIntent(role: OnboardingRole, now = Date.now()): void {
-  const payload: StoredRegistrationIntent = {
-    role,
+export function saveRegistrationIntentToken(token: string, now = Date.now()): void {
+  const payload: StoredRegistrationIntentToken = {
+    token,
     expiresAt: now + REGISTRATION_INTENT_TTL_MS,
   };
   const serialized = JSON.stringify(payload);
-  window.sessionStorage.setItem(REGISTRATION_INTENT_KEY, serialized);
+  window.sessionStorage.setItem(REGISTRATION_INTENT_TOKEN_KEY, serialized);
+  window.sessionStorage.removeItem(LEGACY_REGISTRATION_INTENT_KEY);
   try {
-    // Store only the non-sensitive UI role choice in localStorage so email links opened in a new tab preserve provider type.
-    window.localStorage.setItem(REGISTRATION_INTENT_KEY, serialized);
+    // Store only the opaque server-signed intent token (never OIDC tokens) for cross-tab email verification.
+    window.localStorage.setItem(REGISTRATION_INTENT_TOKEN_KEY, serialized);
+    window.localStorage.removeItem(LEGACY_REGISTRATION_INTENT_KEY);
   } catch {
     // Ignore storage errors in restricted browser contexts.
   }
 }
 
-function parseRegistrationIntent(raw: string | null, now: number): OnboardingRole | null {
+function parseRegistrationIntentToken(raw: string | null, now: number): string | null {
   if (!raw) {
     return null;
   }
-  if (isOnboardingRole(raw)) {
-    return raw;
-  }
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredRegistrationIntent>;
+    const parsed = JSON.parse(raw) as Partial<StoredRegistrationIntentToken>;
     if (
-      isOnboardingRole(parsed.role) &&
+      typeof parsed.token === "string" &&
+      parsed.token.trim().length > 0 &&
       typeof parsed.expiresAt === "number" &&
       parsed.expiresAt > now
     ) {
-      return parsed.role;
+      return parsed.token;
     }
   } catch {
     return null;
@@ -93,36 +84,42 @@ function parseRegistrationIntent(raw: string | null, now: number): OnboardingRol
   return null;
 }
 
-export function consumeRegistrationIntent(now = Date.now()): OnboardingRole | null {
-  const sessionRaw = window.sessionStorage.getItem(REGISTRATION_INTENT_KEY);
-  const fromSession = parseRegistrationIntent(sessionRaw, now);
+export function peekRegistrationIntentToken(now = Date.now()): string | null {
+  const sessionRaw = window.sessionStorage.getItem(REGISTRATION_INTENT_TOKEN_KEY);
+  const fromSession = parseRegistrationIntentToken(sessionRaw, now);
   if (fromSession) {
     return fromSession;
   }
 
   let localRaw: string | null;
   try {
-    localRaw = window.localStorage.getItem(REGISTRATION_INTENT_KEY);
+    localRaw = window.localStorage.getItem(REGISTRATION_INTENT_TOKEN_KEY);
   } catch {
     localRaw = null;
   }
 
-  const fromLocal = parseRegistrationIntent(localRaw, now);
+  const fromLocal = parseRegistrationIntentToken(localRaw, now);
   if (fromLocal) {
     window.sessionStorage.setItem(
-      REGISTRATION_INTENT_KEY,
-      JSON.stringify({ role: fromLocal, expiresAt: now + REGISTRATION_INTENT_TTL_MS }),
+      REGISTRATION_INTENT_TOKEN_KEY,
+      JSON.stringify({ token: fromLocal, expiresAt: now + REGISTRATION_INTENT_TTL_MS }),
     );
     return fromLocal;
   }
 
-  window.sessionStorage.removeItem(REGISTRATION_INTENT_KEY);
+  clearRegistrationIntentToken();
+  return null;
+}
+
+export function clearRegistrationIntentToken(): void {
+  window.sessionStorage.removeItem(REGISTRATION_INTENT_TOKEN_KEY);
+  window.sessionStorage.removeItem(LEGACY_REGISTRATION_INTENT_KEY);
   try {
-    window.localStorage.removeItem(REGISTRATION_INTENT_KEY);
+    window.localStorage.removeItem(REGISTRATION_INTENT_TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_REGISTRATION_INTENT_KEY);
   } catch {
     // Ignore storage errors in restricted browser contexts.
   }
-  return null;
 }
 
 export function isRecoverableCallbackStateError(
@@ -181,14 +178,9 @@ export function clearCallbackRecoveryState(): void {
 }
 
 export function clearAuthBrowserState(): void {
-  window.sessionStorage.removeItem(REGISTRATION_INTENT_KEY);
+  clearRegistrationIntentToken();
   window.sessionStorage.removeItem(RETURN_TO_KEY);
   window.sessionStorage.removeItem(CALLBACK_RECOVERY_KEY);
-  try {
-    window.localStorage.removeItem(REGISTRATION_INTENT_KEY);
-  } catch {
-    // Ignore storage errors in restricted browser contexts.
-  }
 }
 
 export function saveReturnToPath(path: string): void {

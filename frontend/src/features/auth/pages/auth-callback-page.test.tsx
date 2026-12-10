@@ -1,8 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordCallbackRecoveryAttempt } from "../oidc-config";
+import { recordCallbackRecoveryAttempt, saveRegistrationIntentToken } from "../oidc-config";
 import type { AuthSession } from "../types";
 import { AuthCallbackPage } from "./auth-callback-page";
 
@@ -20,6 +21,13 @@ vi.mock("react-router", async () => {
 vi.mock("../use-roadrescue-auth", () => ({
   useRoadRescueAuth: () => mockUseRoadRescueAuth(),
 }));
+
+function renderCallbackPage(ui: React.ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 function makeSession(overrides: Partial<AuthSession> = {}): AuthSession {
   return {
@@ -46,6 +54,7 @@ describe("AuthCallbackPage", () => {
     window.history.replaceState({}, "", "/auth/callback?state=tabA&code=auth-code");
     mockNavigate.mockReset();
     mockUseRoadRescueAuth.mockReset();
+    vi.restoreAllMocks();
   });
 
   it("automatically initiates a fresh OIDC flow on missing PKCE state without showing an error", async () => {
@@ -59,13 +68,14 @@ describe("AuthCallbackPage", () => {
         error: new Error("No matching state found in storage"),
         clearStaleState,
       },
+      accessToken: undefined,
       session: undefined,
       isSessionLoading: false,
       sessionError: null,
       signIn,
     });
 
-    render(
+    renderCallbackPage(
       <React.StrictMode>
         <MemoryRouter>
           <AuthCallbackPage />
@@ -85,6 +95,50 @@ describe("AuthCallbackPage", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("confirms signed registration intent token before navigating to onboarding", async () => {
+    saveRegistrationIntentToken("signed.mechanicToken");
+    const boundSession = makeSession({
+      primaryRole: "MECHANIC",
+      onboardingStatus: "INTENT_BOUND",
+    });
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(boundSession), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    mockUseRoadRescueAuth.mockReturnValue({
+      oidc: {
+        isLoading: false,
+        isAuthenticated: true,
+        error: undefined,
+        clearStaleState: vi.fn(),
+      },
+      accessToken: "jwt-access-token",
+      session: makeSession({ primaryRole: null }),
+      isSessionLoading: false,
+      sessionError: null,
+      signIn: vi.fn(),
+    });
+
+    renderCallbackPage(
+      <MemoryRouter>
+        <AuthCallbackPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/onboarding/intent/confirm"),
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(mockNavigate).toHaveBeenCalledWith("/onboarding", { replace: true });
+    });
+    expect(window.localStorage.getItem("roadrescue.registration_intent_token")).toBeNull();
+  });
+
   it("shows manual retry UI instead of looping when automatic recovery already ran", () => {
     recordCallbackRecoveryAttempt();
     const signIn = vi.fn().mockResolvedValue(undefined);
@@ -96,13 +150,14 @@ describe("AuthCallbackPage", () => {
         error: new Error("No matching state found in storage"),
         clearStaleState: vi.fn().mockResolvedValue(undefined),
       },
+      accessToken: undefined,
       session: undefined,
       isSessionLoading: false,
       sessionError: null,
       signIn,
     });
 
-    render(
+    renderCallbackPage(
       <MemoryRouter>
         <AuthCallbackPage />
       </MemoryRouter>,
@@ -123,13 +178,14 @@ describe("AuthCallbackPage", () => {
         error: new Error("access_denied"),
         clearStaleState: vi.fn().mockResolvedValue(undefined),
       },
+      accessToken: undefined,
       session: undefined,
       isSessionLoading: false,
       sessionError: null,
       signIn,
     });
 
-    render(
+    renderCallbackPage(
       <MemoryRouter>
         <AuthCallbackPage />
       </MemoryRouter>,
@@ -148,16 +204,23 @@ describe("AuthCallbackPage", () => {
         error: undefined,
         clearStaleState: vi.fn(),
       },
+      accessToken: "jwt-access-token",
       session: makeSession(),
       isSessionLoading: false,
       sessionError: null,
       signIn: vi.fn(),
     });
 
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
     const { rerender } = render(
-      <MemoryRouter>
-        <AuthCallbackPage />
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <AuthCallbackPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     await waitFor(() => {
@@ -172,6 +235,7 @@ describe("AuthCallbackPage", () => {
         error: undefined,
         clearStaleState: vi.fn(),
       },
+      accessToken: "jwt-access-token",
       session: makeSession({
         onboardingRequired: false,
         onboardingStatus: "COMPLETED",
@@ -183,9 +247,11 @@ describe("AuthCallbackPage", () => {
     });
 
     rerender(
-      <MemoryRouter>
-        <AuthCallbackPage />
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <AuthCallbackPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     await waitFor(() => {

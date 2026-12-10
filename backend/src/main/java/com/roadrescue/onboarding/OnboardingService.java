@@ -4,6 +4,7 @@ import com.roadrescue.auth.AuthAuditService;
 import com.roadrescue.auth.AuthSessionDto;
 import com.roadrescue.auth.JwtPrincipal;
 import com.roadrescue.auth.KeycloakIdentityGateway;
+import com.roadrescue.auth.RegistrationIntentTokenService;
 import com.roadrescue.auth.UserRole;
 import com.roadrescue.common.exception.BadRequestException;
 import com.roadrescue.common.exception.ConflictException;
@@ -20,23 +21,53 @@ public class OnboardingService {
     private final OnboardingPersistenceService persistenceService;
     private final KeycloakIdentityGateway keycloakIdentityGateway;
     private final AuthAuditService authAuditService;
+    private final RegistrationIntentTokenService registrationIntentTokenService;
     private final ConcurrentHashMap<String, ReentrantLock> subjectLocks = new ConcurrentHashMap<>();
 
     public OnboardingService(
             OnboardingPersistenceService persistenceService,
             KeycloakIdentityGateway keycloakIdentityGateway,
-            AuthAuditService authAuditService) {
+            AuthAuditService authAuditService,
+            RegistrationIntentTokenService registrationIntentTokenService) {
         this.persistenceService = persistenceService;
         this.keycloakIdentityGateway = keycloakIdentityGateway;
         this.authAuditService = authAuditService;
+        this.registrationIntentTokenService = registrationIntentTokenService;
     }
 
-    public AuthSessionDto onboardCustomer(JwtPrincipal principal, CustomerOnboardingRequest request) {
-        return executeOnboarding(principal, () -> persistenceService.prepareCustomer(principal, request));
+    public AuthSessionDto confirmRegistrationIntent(JwtPrincipal principal, String intentToken) {
+        UserRole intendedRole = registrationIntentTokenService.verify(intentToken);
+        ReentrantLock lock = subjectLocks.computeIfAbsent(principal.subject(), ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            return persistenceService.bindConfirmedIntent(principal, intendedRole);
+        } finally {
+            lock.unlock();
+        }
     }
 
-    public AuthSessionDto onboardMechanic(JwtPrincipal principal, MechanicOnboardingRequest request) {
-        validateProviderCommonDetails(request.common());
+    public AuthSessionDto recoverRegistrationIntent(JwtPrincipal principal, UserRole intendedRole) {
+        if (intendedRole == null || !intendedRole.isPublicOnboardingAllowed()) {
+            throw new BadRequestException("Requested role cannot be registered publicly.");
+        }
+        ReentrantLock lock = subjectLocks.computeIfAbsent(principal.subject(), ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            return persistenceService.recoverMissingIntent(principal, intendedRole);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public AuthSessionDto onboardCustomer(
+            JwtPrincipal principal, String registrationIntentToken, CustomerOnboardingRequest request) {
+        return executeOnboarding(
+                principal, () -> persistenceService.prepareCustomer(principal, registrationIntentToken, request));
+    }
+
+    public AuthSessionDto onboardMechanic(
+            JwtPrincipal principal, String registrationIntentToken, MechanicOnboardingRequest request) {
+        validateProviderCommonDetails(request.common(), true);
         if (request.mobileServiceAvailable()
                 && (request.driversLicenceNumber() == null
                         || request.driversLicenceNumber().isBlank())) {
@@ -47,17 +78,22 @@ public class OnboardingService {
                         || request.workshopAddress().isBlank())) {
             throw new BadRequestException("Workshop address is required for garage-only mechanics.");
         }
-        return executeOnboarding(principal, () -> persistenceService.prepareMechanic(principal, request));
+        return executeOnboarding(
+                principal, () -> persistenceService.prepareMechanic(principal, registrationIntentToken, request));
     }
 
-    public AuthSessionDto onboardTowingProvider(JwtPrincipal principal, TowingOnboardingRequest request) {
-        validateProviderCommonDetails(request.common());
-        return executeOnboarding(principal, () -> persistenceService.prepareTowingProvider(principal, request));
+    public AuthSessionDto onboardTowingProvider(
+            JwtPrincipal principal, String registrationIntentToken, TowingOnboardingRequest request) {
+        validateProviderCommonDetails(request.common(), true);
+        return executeOnboarding(
+                principal, () -> persistenceService.prepareTowingProvider(principal, registrationIntentToken, request));
     }
 
-    public AuthSessionDto onboardFuelSupplier(JwtPrincipal principal, FuelSupplierOnboardingRequest request) {
-        validateProviderCommonDetails(request.common());
-        return executeOnboarding(principal, () -> persistenceService.prepareFuelSupplier(principal, request));
+    public AuthSessionDto onboardFuelSupplier(
+            JwtPrincipal principal, String registrationIntentToken, FuelSupplierOnboardingRequest request) {
+        validateProviderCommonDetails(request.common(), false);
+        return executeOnboarding(
+                principal, () -> persistenceService.prepareFuelSupplier(principal, registrationIntentToken, request));
     }
 
     public AuthSessionDto retryPendingOnboarding(JwtPrincipal principal) {
@@ -90,8 +126,11 @@ public class OnboardingService {
         }
     }
 
-    private static void validateProviderCommonDetails(ProviderCommonDetails common) {
-        if (common.operatingMode() == OperatingMode.BUSINESS) {
+    private static void validateProviderCommonDetails(ProviderCommonDetails common, boolean operatingModeRequired) {
+        if (operatingModeRequired && common.operatingMode() == null) {
+            throw new BadRequestException("Operating mode is required.");
+        }
+        if (operatingModeRequired && common.operatingMode() == OperatingMode.BUSINESS) {
             if (common.businessName() == null || common.businessName().isBlank()) {
                 throw new BadRequestException("Business name is required when registering as a business.");
             }

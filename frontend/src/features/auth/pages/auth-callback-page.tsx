@@ -1,14 +1,18 @@
 import React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { AuthPageShell } from "@/components/layout/auth-page-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { AUTH_SESSION_QUERY_KEY, useConfirmRegistrationIntent } from "../auth-api";
 import {
   canAttemptCallbackRecovery,
   clearCallbackRecoveryState,
+  clearRegistrationIntentToken,
   consumeReturnToPath,
   isRecoverableCallbackStateError,
+  peekRegistrationIntentToken,
   recordCallbackRecoveryAttempt,
 } from "../oidc-config";
 import { resolvePostAuthDestination } from "../types";
@@ -16,8 +20,12 @@ import { useRoadRescueAuth } from "../use-roadrescue-auth";
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
-  const { oidc, session, isSessionLoading, sessionError, signIn } = useRoadRescueAuth();
+  const queryClient = useQueryClient();
+  const { oidc, accessToken, session, isSessionLoading, sessionError, signIn } =
+    useRoadRescueAuth();
+  const confirmIntentMutation = useConfirmRegistrationIntent(accessToken);
   const recoveryTriggeredRef = React.useRef(false);
+  const intentConfirmStartedRef = React.useRef(false);
   const [isRecovering, setIsRecovering] = React.useState(false);
   const [recoveryFailed, setRecoveryFailed] = React.useState(false);
 
@@ -60,6 +68,38 @@ export function AuthCallbackPage() {
     }
 
     clearCallbackRecoveryState();
+
+    if (!session.emailVerified) {
+      void navigate("/verify-email", { replace: true });
+      return;
+    }
+
+    const pendingIntentToken = !session.primaryRole ? peekRegistrationIntentToken() : null;
+    if (!session.primaryRole && pendingIntentToken && accessToken) {
+      if (intentConfirmStartedRef.current) {
+        return;
+      }
+      intentConfirmStartedRef.current = true;
+
+      void (async () => {
+        try {
+          const confirmedSession = await confirmIntentMutation.mutateAsync(pendingIntentToken);
+          clearRegistrationIntentToken();
+          queryClient.setQueryData([...AUTH_SESSION_QUERY_KEY, accessToken], confirmedSession);
+          void navigate(resolvePostAuthDestination(confirmedSession), { replace: true });
+        } catch {
+          clearRegistrationIntentToken();
+          await queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
+          void navigate("/onboarding", { replace: true });
+        }
+      })();
+      return;
+    }
+
+    if (session.primaryRole) {
+      clearRegistrationIntentToken();
+    }
+
     const destination = resolvePostAuthDestination(session);
     const returnTo = consumeReturnToPath();
     if (destination !== "/verify-email" && destination !== "/onboarding" && returnTo) {
@@ -67,7 +107,16 @@ export function AuthCallbackPage() {
       return;
     }
     void navigate(destination, { replace: true });
-  }, [oidc.isLoading, oidc.isAuthenticated, isSessionLoading, session, navigate]);
+  }, [
+    oidc.isLoading,
+    oidc.isAuthenticated,
+    isSessionLoading,
+    session,
+    accessToken,
+    confirmIntentMutation,
+    queryClient,
+    navigate,
+  ]);
 
   async function handleManualRetry() {
     clearCallbackRecoveryState();

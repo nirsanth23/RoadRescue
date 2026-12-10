@@ -53,6 +53,9 @@ app:
       issuer-uri: ${KEYCLOAK_ISSUER_URI}
       jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
       expected-audience: ${KEYCLOAK_EXPECTED_AUDIENCE:roadrescue-api}
+    registration-intent:
+      secret: ${REGISTRATION_INTENT_SECRET}
+      ttl: ${REGISTRATION_INTENT_TTL:PT30M}
   keycloak:
     admin:
       base-url: ${KEYCLOAK_ADMIN_API_BASE_URL}

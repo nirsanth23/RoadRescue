@@ -26,7 +26,8 @@ RoadRescue supports five realm roles:
 | `FUEL_SUPPLIER` | Yes (`INDIVIDUAL` or `BUSINESS`) | `PENDING_APPROVAL` | `email_verified` + `APPROVED` + `identity_verified` + `licence_verified` |
 | `ADMIN` | **Never public** | Provisioned out-of-band | `ROLE_ADMIN` + `email_verified` |
 
-- **Independent Mechanics & Individual Fuel Suppliers**: `operating_mode` (`INDIVIDUAL` vs `BUSINESS`) makes `business_name` and `business_registration_number` mandatory only for `BUSINESS` accounts, while still enforcing required identity references and operating/transport licences (`V2__authentication_and_profiles.sql`).
+- **Independent Mechanics & Individual Service Providers**: `operating_mode` (`INDIVIDUAL` vs `BUSINESS`) is explicitly selected by Mechanics and Towing Providers (`business_name` and `business_registration_number` mandatory only when `BUSINESS`), while Fuel Suppliers omit `operating_mode` and `max_container_litres` during onboarding without introducing artificial defaults (`V3__onboarding_role_binding_and_form_updates.sql`). Applicable fuel transport permits, driver licences, and administrator verification remain mandatory prior to dispatch enablement.
+- **Role-Locked Onboarding & Intent Binding**: Selecting a public registration track issues a server-signed HMAC-SHA256 registration intent token (`POST /api/v1/auth/registration-intents`). Once authenticated with a verified email, `/onboarding` binds `user_accounts(primary_role, onboarding_status = INTENT_BOUND)` via `POST /api/v1/onboarding/intent/confirm` (or one-time unbound recovery `POST /api/v1/onboarding/intent/recover`) and renders only that single portal's setup form with zero role-switching controls. Direct API requests or browser/URL tampering targeting a different role return HTTP `409 ROLE_CONFLICT` (or `400 REGISTRATION_INTENT_REQUIRED`).
 - **Normalized Schema**: Vehicle categories (`provider_vehicle_categories`), mechanic specializations (`mechanic_specializations`), and fuel types (`fuel_supplier_fuel_types`) use normalized relational join tables rather than delimited strings.
 - **Provider Approval Restrictions**: `ProviderAccessGuard` blocks `PENDING_APPROVAL`, `REJECTED`, `SUSPENDED`, or unverified-licence providers from `/api/v1/provider/operations/eligibility` and `/api/v1/portals/{mechanic|towing|fuel}/overview` with HTTP `403` RFC 9457 `ProblemDetail` (`PROVIDER_NOT_APPROVED`).
 
@@ -36,10 +37,11 @@ Keycloak is the source of truth for authentication credentials, `email_verified`
 
 1. **Serialization**: Onboarding acquires both a per-subject `ReentrantLock` in `OnboardingService` and a PostgreSQL transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtextextended(subject, 0))`) in `OnboardingPersistenceService`, preventing concurrent requests from creating duplicate rows or acquiring conflicting business roles (`409 ROLE_CONFLICT`).
 2. **Partial Failure Recovery**:
-   - Transaction 1 persists `user_accounts` (`onboarding_status = ROLE_SYNC_PENDING`) alongside the customer or provider tables.
+   - Confirming intent persists `user_accounts` (`onboarding_status = INTENT_BOUND`), locking the registered role across page refreshes, cross-tab email verification, callback recovery, and interrupted sessions.
+   - Transaction 1 transitions `user_accounts` (`onboarding_status = ROLE_SYNC_PENDING`) alongside the customer or provider profile tables.
    - `KeycloakAdminClient` then idempotently verifies/assigns the single target realm role in Keycloak.
    - If Keycloak fails (`503 IDENTITY_SYNC_FAILED`, `retryable: true`), PostgreSQL retains the single `ROLE_SYNC_PENDING` profile with zero duplicates.
-   - Calling `POST /api/v1/onboarding/retry` (or resuming from `/onboarding` on login) completes Keycloak role sync and transitions `onboarding_status` to `COMPLETED` in Transaction 2.
+   - Calling `POST /api/v1/onboarding/retry` completes Keycloak role sync and transitions `onboarding_status` to `COMPLETED` in Transaction 2. (Direct calls to `/retry` while still in `INTENT_BOUND` are rejected with `400 PROFILE_ONBOARDING_REQUIRED`.)
 3. **Token Refresh**: After onboarding completes, the React client refreshes tokens via `signinSilent()` (falling back to SSO redirect if needed) so the browser holds a fresh JWT containing the new realm role.
 
 ## 5. Out-of-Band Admin Provisioning & Local Email Testing

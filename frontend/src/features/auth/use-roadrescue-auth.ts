@@ -1,8 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { useAuth } from "react-oidc-context";
-import { AUTH_SESSION_QUERY_KEY, useAuthSession } from "./auth-api";
-import { clearAuthBrowserState, saveRegistrationIntent, saveReturnToPath } from "./oidc-config";
+import { AUTH_SESSION_QUERY_KEY, createRegistrationIntent, useAuthSession } from "./auth-api";
+import {
+  clearAuthBrowserState,
+  saveRegistrationIntentToken,
+  saveReturnToPath,
+} from "./oidc-config";
 import type { OnboardingRole } from "./types";
 
 export function useRoadRescueAuth() {
@@ -42,7 +46,8 @@ export function useRoadRescueAuth() {
   const startRegistration = React.useCallback(
     async (intent?: OnboardingRole) => {
       if (intent) {
-        saveRegistrationIntent(intent);
+        const issued = await createRegistrationIntent(intent);
+        saveRegistrationIntentToken(issued.intentToken);
       }
       await oidc.signinRedirect({
         extraQueryParams: { prompt: "create" },

@@ -18,7 +18,7 @@ public record ProviderCommonDetails(
                 @Pattern(regexp = "^[+]?[0-9\\s-]{7,20}$", message = "Enter a valid phone number.")
                 String phoneNumber,
         @NotNull(message = "Preferred language is required.") PreferredLanguage preferredLanguage,
-        @NotNull(message = "Operating mode is required.") OperatingMode operatingMode,
+        OperatingMode operatingMode,
         @NotBlank(message = "Display name is required.") @Size(max = 150) String displayName,
         @Size(max = 180) String businessName,
         @Size(max = 100) String businessRegistrationNumber,
