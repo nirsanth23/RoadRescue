@@ -68,8 +68,9 @@ export function RegisterSelectionPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <button
             type="button"
+            aria-pressed={accountTrack === "CUSTOMER"}
             onClick={() => setAccountTrack("CUSTOMER")}
-            className={`rounded-xl border p-5 text-left transition-colors ${
+            className={`focus-visible:ring-ring rounded-xl border p-5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
               accountTrack === "CUSTOMER"
                 ? "border-primary bg-primary/5 ring-primary ring-1"
                 : "border-border hover:bg-accent/40"
@@ -90,8 +91,9 @@ export function RegisterSelectionPage() {
 
           <button
             type="button"
+            aria-pressed={accountTrack === "PROVIDER"}
             onClick={() => setAccountTrack("PROVIDER")}
-            className={`rounded-xl border p-5 text-left transition-colors ${
+            className={`focus-visible:ring-ring rounded-xl border p-5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
               accountTrack === "PROVIDER"
                 ? "border-primary bg-primary/5 ring-primary ring-1"
                 : "border-border hover:bg-accent/40"
@@ -123,8 +125,9 @@ export function RegisterSelectionPage() {
                   <button
                     key={role}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setProviderRole(role)}
-                    className={`bg-card rounded-lg border p-3.5 text-left transition-colors ${
+                    className={`bg-card focus-visible:ring-ring rounded-lg border p-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                       selected ? "border-primary ring-primary ring-1" : "border-border"
                     }`}
                   >

@@ -1,3 +1,4 @@
+import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { AuthPageShell } from "@/components/layout/auth-page-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,7 +9,27 @@ import { useRoadRescueAuth } from "../use-roadrescue-auth";
 
 export function ProtectedRoute() {
   const location = useLocation();
-  const { oidc, session, isSessionLoading, sessionError, signIn } = useRoadRescueAuth();
+  const { oidc, session, isSessionLoading, sessionError, sessionExpired, signIn } =
+    useRoadRescueAuth();
+  const redirectTriggeredRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (oidc.isLoading || isSessionLoading || oidc.isAuthenticated || sessionExpired) {
+      redirectTriggeredRef.current = false;
+      return;
+    }
+    if (!redirectTriggeredRef.current) {
+      redirectTriggeredRef.current = true;
+      void signIn(location.pathname);
+    }
+  }, [
+    oidc.isLoading,
+    oidc.isAuthenticated,
+    isSessionLoading,
+    sessionExpired,
+    signIn,
+    location.pathname,
+  ]);
 
   if (oidc.isLoading || isSessionLoading) {
     return (
@@ -21,8 +42,27 @@ export function ProtectedRoute() {
     );
   }
 
+  if (!oidc.isAuthenticated && sessionExpired) {
+    return (
+      <AuthPageShell
+        title="Session Expired"
+        description="Your RoadRescue access token expired and must be refreshed."
+      >
+        <div className="space-y-4">
+          <Alert variant="warning">
+            <AlertTitle>Please sign in again</AlertTitle>
+            <AlertDescription>
+              For security, browser sessions expire automatically when tokens cannot be silently
+              renewed.
+            </AlertDescription>
+          </Alert>
+          <Button onClick={() => void signIn(location.pathname)}>Sign In Again</Button>
+        </div>
+      </AuthPageShell>
+    );
+  }
+
   if (!oidc.isAuthenticated) {
-    void signIn(location.pathname);
     return (
       <AuthPageShell
         title="Authentication Required"

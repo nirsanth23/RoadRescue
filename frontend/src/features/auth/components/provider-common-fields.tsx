@@ -52,8 +52,9 @@ export function ProviderCommonFields({
         <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
+            aria-pressed={!isBusiness}
             onClick={() => updateField("operatingMode", "INDIVIDUAL" as OperatingMode)}
-            className={`rounded-lg border p-3 text-left transition-colors ${
+            className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
               !isBusiness
                 ? "border-primary bg-primary/5 ring-primary ring-1"
                 : "border-border hover:bg-accent/50"
@@ -64,8 +65,9 @@ export function ProviderCommonFields({
           </button>
           <button
             type="button"
+            aria-pressed={isBusiness}
             onClick={() => updateField("operatingMode", "BUSINESS" as OperatingMode)}
-            className={`rounded-lg border p-3 text-left transition-colors ${
+            className={`focus-visible:ring-ring rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
               isBusiness
                 ? "border-primary bg-primary/5 ring-primary ring-1"
                 : "border-border hover:bg-accent/50"

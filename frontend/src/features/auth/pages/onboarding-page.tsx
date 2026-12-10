@@ -173,11 +173,13 @@ export function OnboardingPage() {
             return (
               <button
                 key={tab.role}
+                id={`onboarding-tab-${tab.role}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="onboarding-tabpanel"
                 onClick={() => setSelectedRole(tab.role)}
-                className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                className={`focus-visible:ring-ring rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                   active
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "border-border bg-background text-foreground hover:bg-accent border"
@@ -189,81 +191,87 @@ export function OnboardingPage() {
           })}
         </div>
 
-        {selectedRole === "CUSTOMER" ? (
-          <CustomerOnboardingForm
-            initialFullName={session.fullName}
-            isSubmitting={customerMutation.isPending}
-            serverError={activeError.message}
-            fieldErrors={activeError.fieldErrors}
-            onSubmit={(payload) =>
-              customerMutation.mutate(payload, {
-                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                onError: (err) => {
-                  if (err instanceof ApiError && err.retryable) {
-                    void refetchSession();
-                  }
-                },
-              })
-            }
-          />
-        ) : null}
+        <div
+          id="onboarding-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`onboarding-tab-${selectedRole}`}
+        >
+          {selectedRole === "CUSTOMER" ? (
+            <CustomerOnboardingForm
+              initialFullName={session.fullName}
+              isSubmitting={customerMutation.isPending}
+              serverError={activeError.message}
+              fieldErrors={activeError.fieldErrors}
+              onSubmit={(payload) =>
+                customerMutation.mutate(payload, {
+                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                  onError: (err) => {
+                    if (err instanceof ApiError && err.retryable) {
+                      void refetchSession();
+                    }
+                  },
+                })
+              }
+            />
+          ) : null}
 
-        {selectedRole === "MECHANIC" ? (
-          <MechanicOnboardingForm
-            initialFullName={session.fullName}
-            isSubmitting={mechanicMutation.isPending}
-            serverError={activeError.message}
-            fieldErrors={activeError.fieldErrors}
-            onSubmit={(payload) =>
-              mechanicMutation.mutate(payload, {
-                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                onError: (err) => {
-                  if (err instanceof ApiError && err.retryable) {
-                    void refetchSession();
-                  }
-                },
-              })
-            }
-          />
-        ) : null}
+          {selectedRole === "MECHANIC" ? (
+            <MechanicOnboardingForm
+              initialFullName={session.fullName}
+              isSubmitting={mechanicMutation.isPending}
+              serverError={activeError.message}
+              fieldErrors={activeError.fieldErrors}
+              onSubmit={(payload) =>
+                mechanicMutation.mutate(payload, {
+                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                  onError: (err) => {
+                    if (err instanceof ApiError && err.retryable) {
+                      void refetchSession();
+                    }
+                  },
+                })
+              }
+            />
+          ) : null}
 
-        {selectedRole === "TOWING_PROVIDER" ? (
-          <TowingOnboardingForm
-            initialFullName={session.fullName}
-            isSubmitting={towingMutation.isPending}
-            serverError={activeError.message}
-            fieldErrors={activeError.fieldErrors}
-            onSubmit={(payload) =>
-              towingMutation.mutate(payload, {
-                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                onError: (err) => {
-                  if (err instanceof ApiError && err.retryable) {
-                    void refetchSession();
-                  }
-                },
-              })
-            }
-          />
-        ) : null}
+          {selectedRole === "TOWING_PROVIDER" ? (
+            <TowingOnboardingForm
+              initialFullName={session.fullName}
+              isSubmitting={towingMutation.isPending}
+              serverError={activeError.message}
+              fieldErrors={activeError.fieldErrors}
+              onSubmit={(payload) =>
+                towingMutation.mutate(payload, {
+                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                  onError: (err) => {
+                    if (err instanceof ApiError && err.retryable) {
+                      void refetchSession();
+                    }
+                  },
+                })
+              }
+            />
+          ) : null}
 
-        {selectedRole === "FUEL_SUPPLIER" ? (
-          <FuelSupplierOnboardingForm
-            initialFullName={session.fullName}
-            isSubmitting={fuelMutation.isPending}
-            serverError={activeError.message}
-            fieldErrors={activeError.fieldErrors}
-            onSubmit={(payload) =>
-              fuelMutation.mutate(payload, {
-                onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
-                onError: (err) => {
-                  if (err instanceof ApiError && err.retryable) {
-                    void refetchSession();
-                  }
-                },
-              })
-            }
-          />
-        ) : null}
+          {selectedRole === "FUEL_SUPPLIER" ? (
+            <FuelSupplierOnboardingForm
+              initialFullName={session.fullName}
+              isSubmitting={fuelMutation.isPending}
+              serverError={activeError.message}
+              fieldErrors={activeError.fieldErrors}
+              onSubmit={(payload) =>
+                fuelMutation.mutate(payload, {
+                  onSuccess: (completedSession) => void finalizeOnboarding(completedSession),
+                  onError: (err) => {
+                    if (err instanceof ApiError && err.retryable) {
+                      void refetchSession();
+                    }
+                  },
+                })
+              }
+            />
+          ) : null}
+        </div>
       </div>
     </AuthPageShell>
   );
