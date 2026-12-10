@@ -1,0 +1,2 @@
+# Development-only Flyway seed migrations belong here (loaded exclusively by the `dev` profile).
+# Never place dev seed data inside `db/migration`.

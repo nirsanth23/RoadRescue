@@ -1,0 +1,26 @@
+name: Deploy (Inactive Template)
+
+# Deployment remains intentionally disabled until hosting infrastructure is approved.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-placeholder:
+    name: Deployment Disabled Until Hosting Approved
+    if: false
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Placeholder
+        run: echo "Configure deployment steps once hosting provider is selected."
