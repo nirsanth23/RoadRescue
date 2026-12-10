@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import { AuthProvider } from "react-oidc-context";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildOidcConfig } from "@/features/auth/oidc-config";
 import { LandingPage } from "./landing-page";
 
 function renderLandingPage() {
@@ -10,11 +12,13 @@ function renderLandingPage() {
   });
 
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <AuthProvider {...buildOidcConfig()}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <LandingPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </AuthProvider>,
   );
 }
 
