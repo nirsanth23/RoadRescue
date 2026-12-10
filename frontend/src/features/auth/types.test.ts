@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { consumeRegistrationIntent, saveRegistrationIntent } from "./oidc-config";
+import {
+  buildOidcConfig,
+  canAttemptCallbackRecovery,
+  clearAuthBrowserState,
+  clearCallbackRecoveryState,
+  consumeRegistrationIntent,
+  isRecoverableCallbackStateError,
+  recordCallbackRecoveryAttempt,
+  saveRegistrationIntent,
+} from "./oidc-config";
 import { resolvePostAuthDestination, type AuthSession } from "./types";
 
 function baseSession(overrides: Partial<AuthSession> = {}): AuthSession {
@@ -49,13 +58,59 @@ describe("resolvePostAuthDestination", () => {
   });
 });
 
-describe("registration intent session storage", () => {
-  it("stores and reads intent in sessionStorage without touching localStorage", () => {
+describe("registration intent and oidc browser storage", () => {
+  it("preserves non-sensitive registration intent across tabs without storing OIDC tokens in localStorage", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
 
-    saveRegistrationIntent("FUEL_SUPPLIER");
-    expect(window.localStorage.length).toBe(0);
-    expect(consumeRegistrationIntent()).toBe("FUEL_SUPPLIER");
+    saveRegistrationIntent("FUEL_SUPPLIER", 1_000);
+    expect(Object.keys(window.localStorage).some((key) => key.startsWith("oidc."))).toBe(false);
+
+    // Simulate opening verification link in a fresh browser tab with empty sessionStorage.
+    window.sessionStorage.clear();
+    expect(consumeRegistrationIntent(1_500)).toBe("FUEL_SUPPLIER");
+
+    // Cleanup removes intent from both storages.
+    clearAuthBrowserState();
+    expect(window.localStorage.getItem("roadrescue.registration_intent")).toBeNull();
+    expect(window.sessionStorage.getItem("roadrescue.registration_intent")).toBeNull();
+  });
+
+  it("ignores expired cross-tab registration intents", () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+
+    saveRegistrationIntent("MECHANIC", 1_000);
+    window.sessionStorage.clear();
+    expect(consumeRegistrationIntent(1_000 + 31 * 60 * 1000)).toBeNull();
+  });
+
+  it("keeps OIDC userStore and stateStore bound to sessionStorage", async () => {
+    const config = buildOidcConfig();
+    if (!("userStore" in config) || !("stateStore" in config)) {
+      throw new Error("Expected WebStorageStateStore configuration");
+    }
+    expect(config.userStore).toBeDefined();
+    expect(config.stateStore).toBeDefined();
+    await config.userStore?.set("test-token", "secret");
+    expect(window.localStorage.getItem("oidc.test-token")).toBeNull();
+    expect(window.sessionStorage.getItem("oidc.test-token")).toBe("secret");
+    window.sessionStorage.clear();
+  });
+
+  it("guards callback recovery attempts against redirect loops", () => {
+    window.sessionStorage.clear();
+    expect(isRecoverableCallbackStateError({ message: "No matching state found in storage" })).toBe(
+      true,
+    );
+    expect(isRecoverableCallbackStateError({ message: "access_denied" })).toBe(false);
+
+    expect(canAttemptCallbackRecovery(10_000)).toBe(true);
+    recordCallbackRecoveryAttempt(10_000);
+    expect(canAttemptCallbackRecovery(10_500)).toBe(false);
+
+    // Resets cleanly after recovery completion or expiry window.
+    clearCallbackRecoveryState();
+    expect(canAttemptCallbackRecovery(10_500)).toBe(true);
   });
 });

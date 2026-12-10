@@ -43,7 +43,8 @@ async function registerInKeycloakAndVerifyEmail(
   firstName: string,
   lastName: string,
   password: string,
-) {
+  options: { openInNewTab?: boolean } = {},
+): Promise<Page> {
   await expect(page.locator("#kc-register-form")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('link[href*="roadrescue-theme.css"]')).toHaveCount(1);
 
@@ -63,21 +64,46 @@ async function registerInKeycloakAndVerifyEmail(
   });
 
   const verifyUrl = await waitForEmailLink(email, /verify/i);
-  await page.goto(verifyUrl);
+  const verificationPage = options.openInNewTab ? await page.context().newPage() : page;
+
+  let sawCallbackFailure = false;
+  verificationPage.on("load", async () => {
+    if (verificationPage.url().includes("/auth/callback")) {
+      const hasFailure = await verificationPage
+        .getByText(/Sign-in callback failed/i)
+        .isVisible()
+        .catch(() => false);
+      if (hasFailure) {
+        sawCallbackFailure = true;
+      }
+    }
+  });
+
+  await verificationPage.goto(verifyUrl);
 
   // Keycloak 26.8 prompts the user to set their password right after email verification.
-  const updatePasswordForm = page.locator("#kc-passwd-update-form");
+  const updatePasswordForm = verificationPage.locator("#kc-passwd-update-form");
   if (await updatePasswordForm.isVisible({ timeout: 10_000 }).catch(() => false)) {
-    await page.locator("#password-new").fill(password);
-    await page.locator("#password-confirm").fill(password);
-    await page
+    await verificationPage.locator("#password-new").fill(password);
+    await verificationPage.locator("#password-confirm").fill(password);
+    await verificationPage
       .locator(
         '#kc-passwd-update-form input[type="submit"], #kc-passwd-update-form button[type="submit"]',
       )
       .click();
   }
 
-  await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
+  await verificationPage.waitForURL(/\/onboarding/, { timeout: 25_000 });
+  await expect(verificationPage.getByText(/Sign-in callback failed/i)).toHaveCount(0);
+  await expect(verificationPage.getByRole("button", { name: /Try Signing In Again/i })).toHaveCount(
+    0,
+  );
+  expect(sawCallbackFailure).toBe(false);
+
+  if (options.openInNewTab) {
+    await page.close();
+  }
+  return verificationPage;
 }
 
 test.describe.serial("RoadRescue Authentication & Onboarding E2E", () => {
@@ -89,35 +115,55 @@ test.describe.serial("RoadRescue Authentication & Onboarding E2E", () => {
   const initialPassword = "RoadRescue!2026Strong";
   const updatedPassword = "RoadRescue!2026Reset";
 
-  test("customer registers, verifies email via Mailpit, accesses customer portal, enforces RBAC and logs out", async ({
+  test("customer registers and verifies email in a new tab without callback failure, completes onboarding, enforces RBAC and signs in again", async ({
     page,
   }) => {
     await page.goto("/register");
     await expect(page.getByText(/cannot be requested via public registration/i)).toBeVisible();
     await page.getByRole("button", { name: /Continue to Create Credentials/i }).click();
 
-    await registerInKeycloakAndVerifyEmail(page, customerEmail, "Asha", "Kumari", initialPassword);
+    const onboardingPage = await registerInKeycloakAndVerifyEmail(
+      page,
+      customerEmail,
+      "Asha",
+      "Kumari",
+      initialPassword,
+      { openInNewTab: true },
+    );
 
-    await page.getByLabel(/Mobile phone number/i).fill("+94 77 123 4567");
-    await page.getByLabel(/Home city/i).fill("Colombo");
-    await page.getByRole("button", { name: /Complete Customer Setup/i }).click();
+    await onboardingPage.getByLabel(/Mobile phone number/i).fill("+94 77 123 4567");
+    await onboardingPage.getByLabel(/Home city/i).fill("Colombo");
+    await onboardingPage.getByRole("button", { name: /Complete Customer Setup/i }).click();
 
-    await page.waitForURL(/\/customer$/, { timeout: 20_000 });
-    await expect(page.getByText(/Backend RBAC Verified \(CUSTOMER\)/i)).toBeVisible({
+    await onboardingPage.waitForURL(/\/customer$/, { timeout: 20_000 });
+    await expect(onboardingPage.getByText(/Backend RBAC Verified \(CUSTOMER\)/i)).toBeVisible({
       timeout: 15_000,
     });
 
-    // Tokens must never be stored in localStorage
-    const localStorageKeys = await page.evaluate(() => Object.keys(window.localStorage));
+    // Tokens and cleared onboarding intent must not remain in localStorage
+    const localStorageKeys = await onboardingPage.evaluate(() => Object.keys(window.localStorage));
     expect(localStorageKeys.some((key) => key.startsWith("oidc."))).toBe(false);
+    expect(localStorageKeys).not.toContain("roadrescue.registration_intent");
 
     // Role restriction: customer visiting /admin lands on /unauthorized
-    await page.goto("/admin");
-    await page.waitForURL(/\/unauthorized/, { timeout: 10_000 });
-    await expect(page.getByRole("heading", { name: /Access Restricted/i })).toBeVisible();
+    await onboardingPage.goto("/admin");
+    await onboardingPage.waitForURL(/\/unauthorized/, { timeout: 10_000 });
+    await expect(onboardingPage.getByRole("heading", { name: /Access Restricted/i })).toBeVisible();
 
-    await page.getByRole("button", { name: /Sign out/i }).click();
-    await page.waitForURL(/\/$/, { timeout: 15_000 });
+    await onboardingPage.getByRole("button", { name: /Sign out/i }).click();
+    await onboardingPage.waitForURL(/\/$/, { timeout: 15_000 });
+
+    // Existing user signs back in cleanly
+    await onboardingPage.goto("/login");
+    await onboardingPage.getByRole("button", { name: /Continue with Keycloak Sign In/i }).click();
+    await expect(onboardingPage.locator("#kc-form-login")).toBeVisible({ timeout: 15_000 });
+    await onboardingPage.locator("#username").fill(customerEmail);
+    await onboardingPage.locator("#password").fill(initialPassword);
+    await onboardingPage.locator("#kc-login").click();
+
+    await onboardingPage.waitForURL(/\/customer$/, { timeout: 20_000 });
+    await onboardingPage.getByRole("button", { name: /Sign out/i }).click();
+    await onboardingPage.waitForURL(/\/$/, { timeout: 15_000 });
   });
 
   test("independent mechanic onboards without business registration and stays gated in PENDING_APPROVAL", async ({
@@ -151,7 +197,9 @@ test.describe.serial("RoadRescue Authentication & Onboarding E2E", () => {
     await page.waitForURL(/\/$/, { timeout: 15_000 });
   });
 
-  test("individual fuel supplier registers without business details", async ({ page }) => {
+  test("individual fuel supplier registers with cross-tab email verification and preserves selected provider role", async ({
+    page,
+  }) => {
     await page.goto("/register");
     await page.getByRole("button", { name: /Service Provider Register/i }).click();
     await page.getByRole("button", { name: /Fuel Supplier Individual emergency/i }).click();
@@ -159,23 +207,35 @@ test.describe.serial("RoadRescue Authentication & Onboarding E2E", () => {
       .getByRole("button", { name: /Continue to Create Credentials \(FUEL SUPPLIER\)/i })
       .click();
 
-    await registerInKeycloakAndVerifyEmail(page, fuelEmail, "Tharindu", "Perera", initialPassword);
+    const onboardingPage = await registerInKeycloakAndVerifyEmail(
+      page,
+      fuelEmail,
+      "Tharindu",
+      "Perera",
+      initialPassword,
+      { openInNewTab: true },
+    );
 
-    await page.getByLabel(/Public service display name/i).fill("Tharindu Fuel Courier");
-    await page.getByLabel(/Contact phone number/i).fill("+94 77 444 5566");
-    await page.getByLabel(/National ID \/ Passport/i).fill("199412345678");
-    await page.getByLabel(/Service city/i).fill("Matara");
-    await page.getByLabel(/Service district/i).fill("Matara");
-    await page.getByLabel(/Fuel transport permit/i).fill("DG-PERMIT-77");
-    await page.getByLabel(/Driver's licence number/i).fill("DL-900112");
-    await page.getByLabel(/Delivery vehicle registration/i).fill("SP BGT-4410");
-    await page.getByRole("button", { name: /Submit Fuel Supplier Application/i }).click();
+    await expect(
+      onboardingPage.getByRole("button", { name: /Submit Fuel Supplier Application/i }),
+    ).toBeVisible();
+    await onboardingPage.getByLabel(/Public service display name/i).fill("Tharindu Fuel Courier");
+    await onboardingPage.getByLabel(/Contact phone number/i).fill("+94 77 444 5566");
+    await onboardingPage.getByLabel(/National ID \/ Passport/i).fill("199412345678");
+    await onboardingPage.getByLabel(/Service city/i).fill("Matara");
+    await onboardingPage.getByLabel(/Service district/i).fill("Matara");
+    await onboardingPage.getByLabel(/Fuel transport permit/i).fill("DG-PERMIT-77");
+    await onboardingPage.getByLabel(/Driver's licence number/i).fill("DL-900112");
+    await onboardingPage.getByLabel(/Delivery vehicle registration/i).fill("SP BGT-4410");
+    await onboardingPage.getByRole("button", { name: /Submit Fuel Supplier Application/i }).click();
 
-    await page.waitForURL(/\/provider\/approval-status/, { timeout: 20_000 });
-    await expect(page.getByTestId("provider-approval-badge")).toHaveText("Pending Admin Approval");
+    await onboardingPage.waitForURL(/\/provider\/approval-status/, { timeout: 20_000 });
+    await expect(onboardingPage.getByTestId("provider-approval-badge")).toHaveText(
+      "Pending Admin Approval",
+    );
 
-    await page.getByRole("button", { name: /Sign out/i }).click();
-    await page.waitForURL(/\/$/, { timeout: 15_000 });
+    await onboardingPage.getByRole("button", { name: /Sign out/i }).click();
+    await onboardingPage.waitForURL(/\/$/, { timeout: 15_000 });
   });
 
   test("towing provider registers and completes forgot password and reset via Mailpit", async ({
