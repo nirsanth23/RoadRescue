@@ -152,6 +152,7 @@ public class AuthSessionService {
                     && provider.canOperate();
         }
 
+        boolean onboardingRequired = account.getOnboardingStatus() != OnboardingStatus.COMPLETED;
         boolean roleSyncPending = account.getOnboardingStatus() == OnboardingStatus.ROLE_SYNC_PENDING;
         return new AuthSessionDto(
                 account.getKeycloakSubject(),
@@ -161,7 +162,7 @@ public class AuthSessionService {
                 account.getPhoneNumber(),
                 account.getPreferredLanguage(),
                 account.getPrimaryRole(),
-                false,
+                onboardingRequired,
                 account.getOnboardingStatus(),
                 roleSyncPending,
                 providerSummary,

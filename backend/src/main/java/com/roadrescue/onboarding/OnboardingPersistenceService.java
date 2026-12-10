@@ -6,8 +6,10 @@ import com.roadrescue.auth.AuthSessionService;
 import com.roadrescue.auth.CustomerProfileEntity;
 import com.roadrescue.auth.CustomerProfileRepository;
 import com.roadrescue.auth.JwtPrincipal;
+import com.roadrescue.auth.KeycloakIdentityGateway;
 import com.roadrescue.auth.OnboardingStatus;
 import com.roadrescue.auth.PreferredLanguage;
+import com.roadrescue.auth.RegistrationIntentTokenService;
 import com.roadrescue.auth.UserAccountEntity;
 import com.roadrescue.auth.UserAccountRepository;
 import com.roadrescue.auth.UserRole;
@@ -20,6 +22,7 @@ import com.roadrescue.provider.FuelSupplierProfileEntity;
 import com.roadrescue.provider.FuelSupplierProfileRepository;
 import com.roadrescue.provider.MechanicProfileEntity;
 import com.roadrescue.provider.MechanicProfileRepository;
+import com.roadrescue.provider.OperatingMode;
 import com.roadrescue.provider.ProviderType;
 import com.roadrescue.provider.ServiceProviderEntity;
 import com.roadrescue.provider.ServiceProviderRepository;
@@ -43,6 +46,8 @@ public class OnboardingPersistenceService {
     private final FuelSupplierProfileRepository fuelSupplierProfileRepository;
     private final AuthSessionService authSessionService;
     private final AuthAuditService authAuditService;
+    private final KeycloakIdentityGateway keycloakIdentityGateway;
+    private final RegistrationIntentTokenService registrationIntentTokenService;
 
     public OnboardingPersistenceService(
             UserAccountRepository userAccountRepository,
@@ -52,7 +57,9 @@ public class OnboardingPersistenceService {
             TowingProviderProfileRepository towingProviderProfileRepository,
             FuelSupplierProfileRepository fuelSupplierProfileRepository,
             AuthSessionService authSessionService,
-            AuthAuditService authAuditService) {
+            AuthAuditService authAuditService,
+            KeycloakIdentityGateway keycloakIdentityGateway,
+            RegistrationIntentTokenService registrationIntentTokenService) {
         this.userAccountRepository = userAccountRepository;
         this.customerProfileRepository = customerProfileRepository;
         this.serviceProviderRepository = serviceProviderRepository;
@@ -61,12 +68,26 @@ public class OnboardingPersistenceService {
         this.fuelSupplierProfileRepository = fuelSupplierProfileRepository;
         this.authSessionService = authSessionService;
         this.authAuditService = authAuditService;
+        this.keycloakIdentityGateway = keycloakIdentityGateway;
+        this.registrationIntentTokenService = registrationIntentTokenService;
     }
 
     @Transactional
-    public PreparedOnboarding prepareCustomer(JwtPrincipal principal, CustomerOnboardingRequest request) {
+    public AuthSessionDto bindConfirmedIntent(JwtPrincipal principal, UserRole intendedRole) {
+        return bindInitialIntent(principal, intendedRole, "REGISTRATION_INTENT_BOUND", false);
+    }
+
+    @Transactional
+    public AuthSessionDto recoverMissingIntent(JwtPrincipal principal, UserRole intendedRole) {
+        return bindInitialIntent(principal, intendedRole, "REGISTRATION_INTENT_RECOVERED", true);
+    }
+
+    @Transactional
+    public PreparedOnboarding prepareCustomer(
+            JwtPrincipal principal, String registrationIntentToken, CustomerOnboardingRequest request) {
         return prepareAccount(
                 principal,
+                registrationIntentToken,
                 UserRole.CUSTOMER,
                 request.fullName(),
                 request.phoneNumber(),
@@ -82,15 +103,21 @@ public class OnboardingPersistenceService {
                     profile.setCity(trimToNull(request.city()));
                     profile.setEmergencyContactName(trimToNull(request.emergencyContactName()));
                     profile.setEmergencyContactPhone(trimToNull(request.emergencyContactPhone()));
-                    profile.setDefaultVehicleCategory(request.defaultVehicleCategory());
                     customerProfileRepository.save(profile);
                 });
     }
 
     @Transactional
-    public PreparedOnboarding prepareMechanic(JwtPrincipal principal, MechanicOnboardingRequest request) {
+    public PreparedOnboarding prepareMechanic(
+            JwtPrincipal principal, String registrationIntentToken, MechanicOnboardingRequest request) {
         return prepareProviderAccount(
-                principal, UserRole.MECHANIC, ProviderType.MECHANIC, request.common(), provider -> {
+                principal,
+                registrationIntentToken,
+                UserRole.MECHANIC,
+                ProviderType.MECHANIC,
+                request.common(),
+                request.common().operatingMode(),
+                provider -> {
                     MechanicProfileEntity mechanic = mechanicProfileRepository
                             .findById(provider.getId())
                             .orElseGet(() -> {
@@ -113,9 +140,16 @@ public class OnboardingPersistenceService {
     }
 
     @Transactional
-    public PreparedOnboarding prepareTowingProvider(JwtPrincipal principal, TowingOnboardingRequest request) {
+    public PreparedOnboarding prepareTowingProvider(
+            JwtPrincipal principal, String registrationIntentToken, TowingOnboardingRequest request) {
         return prepareProviderAccount(
-                principal, UserRole.TOWING_PROVIDER, ProviderType.TOWING_PROVIDER, request.common(), provider -> {
+                principal,
+                registrationIntentToken,
+                UserRole.TOWING_PROVIDER,
+                ProviderType.TOWING_PROVIDER,
+                request.common(),
+                request.common().operatingMode(),
+                provider -> {
                     TowingProviderProfileEntity towing = towingProviderProfileRepository
                             .findById(provider.getId())
                             .orElseGet(() -> {
@@ -135,9 +169,16 @@ public class OnboardingPersistenceService {
     }
 
     @Transactional
-    public PreparedOnboarding prepareFuelSupplier(JwtPrincipal principal, FuelSupplierOnboardingRequest request) {
+    public PreparedOnboarding prepareFuelSupplier(
+            JwtPrincipal principal, String registrationIntentToken, FuelSupplierOnboardingRequest request) {
         return prepareProviderAccount(
-                principal, UserRole.FUEL_SUPPLIER, ProviderType.FUEL_SUPPLIER, request.common(), provider -> {
+                principal,
+                registrationIntentToken,
+                UserRole.FUEL_SUPPLIER,
+                ProviderType.FUEL_SUPPLIER,
+                request.common(),
+                null,
+                provider -> {
                     FuelSupplierProfileEntity fuel = fuelSupplierProfileRepository
                             .findById(provider.getId())
                             .orElseGet(() -> {
@@ -151,7 +192,6 @@ public class OnboardingPersistenceService {
                     fuel.setFuelTransportPermitNumber(
                             request.fuelTransportPermitNumber().trim());
                     fuel.setDriversLicenceNumber(request.driversLicenceNumber().trim());
-                    fuel.setMaxContainerLitres(request.maxContainerLitres());
                     fuel.setSupportedFuelTypes(request.supportedFuelTypes());
                     fuelSupplierProfileRepository.save(fuel);
                 });
@@ -168,6 +208,11 @@ public class OnboardingPersistenceService {
                 .orElseThrow(() -> new NotFoundException("No onboarding profile found to recover."));
         if (!account.getPrimaryRole().isPublicOnboardingAllowed()) {
             throw new BadRequestException("Administrator accounts do not support onboarding recovery.");
+        }
+        if (account.getOnboardingStatus() == OnboardingStatus.INTENT_BOUND) {
+            throw new BadRequestException(
+                    "PROFILE_ONBOARDING_REQUIRED",
+                    "Complete your profile onboarding form before completing role synchronization.");
         }
         return new PreparedOnboarding(
                 account.getPrimaryRole(), account.getOnboardingStatus() == OnboardingStatus.COMPLETED);
@@ -197,14 +242,76 @@ public class OnboardingPersistenceService {
         return authSessionService.buildSessionDto(account, provider);
     }
 
+    private AuthSessionDto bindInitialIntent(
+            JwtPrincipal principal, UserRole intendedRole, String auditEventType, boolean rejectExistingAccount) {
+        if (!principal.emailVerified()) {
+            throw new EmailNotVerifiedException();
+        }
+        if (intendedRole == null || !intendedRole.isPublicOnboardingAllowed()) {
+            throw new BadRequestException("Requested role cannot be registered publicly.");
+        }
+
+        userAccountRepository.acquireSubjectLock(principal.subject());
+
+        if (userAccountRepository.existsByEmailIgnoreCaseAndKeycloakSubjectNot(
+                principal.email(), principal.subject())) {
+            throw new ConflictException(
+                    "EMAIL_ALREADY_REGISTERED", "An account with this email address already exists.");
+        }
+
+        Optional<UserAccountEntity> existingOpt = userAccountRepository.findByKeycloakSubject(principal.subject());
+        if (existingOpt.isPresent()) {
+            UserAccountEntity existing = existingOpt.get();
+            if (rejectExistingAccount || existing.getPrimaryRole() != intendedRole) {
+                throw new ConflictException(
+                        "ROLE_CONFLICT",
+                        "Account registration track is already locked as " + existing.getPrimaryRole() + ".");
+            }
+            ServiceProviderEntity provider = existing.getPrimaryRole().isProvider()
+                    ? serviceProviderRepository
+                            .findByUserAccountId(existing.getId())
+                            .orElse(null)
+                    : null;
+            return authSessionService.buildSessionDto(existing, provider);
+        }
+
+        assertNoConflictingKeycloakRole(principal, intendedRole);
+
+        UserAccountEntity account = new UserAccountEntity();
+        account.setKeycloakSubject(principal.subject());
+        account.setEmail(principal.email());
+        account.setEmailVerified(true);
+        account.setFullName(resolveInitialFullName(principal));
+        account.setPreferredLanguage(PreferredLanguage.EN);
+        account.setPrimaryRole(intendedRole);
+        account.setOnboardingStatus(OnboardingStatus.INTENT_BOUND);
+
+        UserAccountEntity saved = userAccountRepository.save(account);
+        authAuditService.record(
+                principal.subject(),
+                auditEventType,
+                intendedRole.name(),
+                "SUCCESS",
+                "Bound registration portal track prior to onboarding profile submission.");
+        return authSessionService.buildSessionDto(saved, null);
+    }
+
     private PreparedOnboarding prepareProviderAccount(
             JwtPrincipal principal,
+            String registrationIntentToken,
             UserRole targetRole,
             ProviderType providerType,
             ProviderCommonDetails common,
+            OperatingMode operatingMode,
             Consumer<ServiceProviderEntity> subtypeWriter) {
         return prepareAccount(
-                principal, targetRole, common.fullName(), common.phoneNumber(), common.preferredLanguage(), account -> {
+                principal,
+                registrationIntentToken,
+                targetRole,
+                common.fullName(),
+                common.phoneNumber(),
+                common.preferredLanguage(),
+                account -> {
                     ServiceProviderEntity provider = serviceProviderRepository
                             .findByUserAccountId(account.getId())
                             .orElseGet(() -> {
@@ -216,10 +323,11 @@ public class OnboardingPersistenceService {
                                 return created;
                             });
                     provider.setProviderType(providerType);
-                    provider.setOperatingMode(common.operatingMode());
+                    provider.setOperatingMode(operatingMode);
                     provider.setDisplayName(common.displayName().trim());
-                    provider.setBusinessName(trimToNull(common.businessName()));
-                    provider.setBusinessRegistrationNumber(trimToNull(common.businessRegistrationNumber()));
+                    provider.setBusinessName(operatingMode == null ? null : trimToNull(common.businessName()));
+                    provider.setBusinessRegistrationNumber(
+                            operatingMode == null ? null : trimToNull(common.businessRegistrationNumber()));
                     provider.setNationalIdNumber(common.nationalIdNumber().trim());
                     provider.setServiceCity(common.serviceCity().trim());
                     provider.setServiceDistrict(common.serviceDistrict().trim());
@@ -232,6 +340,7 @@ public class OnboardingPersistenceService {
 
     private PreparedOnboarding prepareAccount(
             JwtPrincipal principal,
+            String registrationIntentToken,
             UserRole targetRole,
             String fullName,
             String phoneNumber,
@@ -252,10 +361,7 @@ public class OnboardingPersistenceService {
                     "EMAIL_ALREADY_REGISTERED", "An account with this email address already exists.");
         }
 
-        boolean hasOtherTokenRole = principal.tokenRoles().stream().anyMatch(role -> role != targetRole);
-        if (hasOtherTokenRole) {
-            throw new ConflictException("ROLE_CONFLICT", "Account already holds a different RoadRescue role.");
-        }
+        assertNoConflictingKeycloakRole(principal, targetRole);
 
         Optional<UserAccountEntity> existingOpt = userAccountRepository.findByKeycloakSubject(principal.subject());
         if (existingOpt.isPresent()) {
@@ -271,9 +377,21 @@ public class OnboardingPersistenceService {
             existing.setPhoneNumber(phoneNumber.trim());
             existing.setPreferredLanguage(preferredLanguage);
             existing.setEmailVerified(true);
+            existing.setOnboardingStatus(OnboardingStatus.ROLE_SYNC_PENDING);
             UserAccountEntity updated = userAccountRepository.save(existing);
             profileWriter.accept(updated);
             return new PreparedOnboarding(targetRole, false);
+        }
+
+        if (registrationIntentToken == null || registrationIntentToken.isBlank()) {
+            throw new BadRequestException(
+                    "REGISTRATION_INTENT_REQUIRED",
+                    "Confirm your registration portal track before completing profile onboarding.");
+        }
+        UserRole tokenRole = registrationIntentTokenService.verify(registrationIntentToken);
+        if (tokenRole != targetRole) {
+            throw new ConflictException(
+                    "ROLE_CONFLICT", "Account registration intent does not match " + targetRole + ".");
         }
 
         UserAccountEntity account = new UserAccountEntity();
@@ -295,6 +413,24 @@ public class OnboardingPersistenceService {
                 "PENDING",
                 "Saved PostgreSQL onboarding profile prior to Keycloak role sync.");
         return new PreparedOnboarding(targetRole, false);
+    }
+
+    private void assertNoConflictingKeycloakRole(JwtPrincipal principal, UserRole targetRole) {
+        boolean hasOtherTokenRole = principal.tokenRoles().stream().anyMatch(role -> role != targetRole);
+        if (hasOtherTokenRole) {
+            throw new ConflictException("ROLE_CONFLICT", "Account already holds a different RoadRescue role.");
+        }
+        Set<UserRole> assignedRoles = keycloakIdentityGateway.getAssignedBusinessRoles(principal.subject());
+        if (assignedRoles != null && assignedRoles.stream().anyMatch(role -> role != targetRole)) {
+            throw new ConflictException("ROLE_CONFLICT", "Account already holds a different RoadRescue role.");
+        }
+    }
+
+    private static String resolveInitialFullName(JwtPrincipal principal) {
+        String candidate = principal.fullName() != null && !principal.fullName().isBlank()
+                ? principal.fullName().trim()
+                : principal.email().trim();
+        return candidate.length() > 150 ? candidate.substring(0, 150) : candidate;
     }
 
     private static String trimToNull(String value) {

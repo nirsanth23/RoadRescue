@@ -21,6 +21,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.roadrescue.auth.CustomerProfileRepository;
 import com.roadrescue.auth.KeycloakIdentityGateway;
 import com.roadrescue.auth.OnboardingStatus;
 import com.roadrescue.auth.PreferredLanguage;
@@ -31,9 +32,11 @@ import com.roadrescue.common.exception.IdentitySyncException;
 import com.roadrescue.onboarding.CustomerOnboardingRequest;
 import com.roadrescue.onboarding.FuelSupplierOnboardingRequest;
 import com.roadrescue.onboarding.MechanicOnboardingRequest;
+import com.roadrescue.onboarding.OnboardingController;
 import com.roadrescue.onboarding.ProviderCommonDetails;
 import com.roadrescue.onboarding.TowingOnboardingRequest;
 import com.roadrescue.provider.ApprovalStatus;
+import com.roadrescue.provider.FuelSupplierProfileRepository;
 import com.roadrescue.provider.FuelType;
 import com.roadrescue.provider.OperatingMode;
 import com.roadrescue.provider.ServiceProviderEntity;
@@ -124,6 +127,12 @@ class AuthenticationAndOnboardingIT {
 
     @Autowired
     private ServiceProviderRepository serviceProviderRepository;
+
+    @Autowired
+    private CustomerProfileRepository customerProfileRepository;
+
+    @Autowired
+    private FuelSupplierProfileRepository fuelSupplierProfileRepository;
 
     @MockitoBean
     private KeycloakIdentityGateway keycloakIdentityGateway;
@@ -239,10 +248,12 @@ class AuthenticationAndOnboardingIT {
                 .andExpect(jsonPath("$.emailVerified").value(false))
                 .andExpect(jsonPath("$.onboardingRequired").value(true));
 
+        String customerIntentToken = issueIntentToken(UserRole.CUSTOMER);
         CustomerOnboardingRequest customerReq = new CustomerOnboardingRequest(
-                "Asha Kumari", "+94771112222", PreferredLanguage.EN, "Colombo", null, null, VehicleCategory.CAR);
+                "Asha Kumari", "+94771112222", PreferredLanguage.EN, "Colombo", "Suresh Kumari", "+94770009999");
         mockMvc.perform(post("/api/v1/onboarding/customer")
                         .header("Authorization", "Bearer " + unverifiedToken)
+                        .header(OnboardingController.REGISTRATION_INTENT_HEADER, customerIntentToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(customerReq)))
                 .andExpect(status().isForbidden())
@@ -257,14 +268,38 @@ class AuthenticationAndOnboardingIT {
     @Test
     void customerOnboardingAndRoleBasedAccessAndAdminProvisioning() throws Exception {
         String preOnboardToken = signToken("sub-cust-1", "asha@roadrescue.local", true, List.of(), null);
+        String customerIntentToken = issueIntentToken(UserRole.CUSTOMER);
+
+        // Confirm registration intent locks the user to CUSTOMER before onboarding form submission.
+        mockMvc.perform(post("/api/v1/onboarding/intent/confirm")
+                        .header("Authorization", "Bearer " + preOnboardToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("intentToken", customerIntentToken))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryRole").value("CUSTOMER"))
+                .andExpect(jsonPath("$.onboardingStatus").value("INTENT_BOUND"))
+                .andExpect(jsonPath("$.onboardingRequired").value(true));
+
+        // Direct bypass attempt to change locked role via recovery or mechanic endpoint is rejected.
+        mockMvc.perform(post("/api/v1/onboarding/intent/recover")
+                        .header("Authorization", "Bearer " + preOnboardToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("intendedRole", "MECHANIC"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_CONFLICT"));
+
+        // Customer onboarding enforces mandatory home city and emergency contact details.
+        CustomerOnboardingRequest incompleteCustomer =
+                new CustomerOnboardingRequest("Asha Kumari", "+94771112222", PreferredLanguage.EN, " ", "", "");
+        mockMvc.perform(post("/api/v1/onboarding/customer")
+                        .header("Authorization", "Bearer " + preOnboardToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(incompleteCustomer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
         CustomerOnboardingRequest req = new CustomerOnboardingRequest(
-                "Asha Kumari",
-                "+94771112222",
-                PreferredLanguage.EN,
-                "Colombo",
-                "Suresh Kumari",
-                "+94770009999",
-                VehicleCategory.CAR);
+                "Asha Kumari", "+94771112222", PreferredLanguage.EN, "Colombo", "Suresh Kumari", "+94770009999");
 
         mockMvc.perform(post("/api/v1/onboarding/customer")
                         .header("Authorization", "Bearer " + preOnboardToken)
@@ -273,6 +308,15 @@ class AuthenticationAndOnboardingIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.primaryRole").value("CUSTOMER"))
                 .andExpect(jsonPath("$.onboardingStatus").value("COMPLETED"));
+
+        var savedAccount =
+                userAccountRepository.findByKeycloakSubject("sub-cust-1").orElseThrow();
+        var savedCustomerProfile =
+                customerProfileRepository.findById(savedAccount.getId()).orElseThrow();
+        assertThat(savedCustomerProfile.getDefaultVehicleCategory()).isNull();
+        assertThat(savedCustomerProfile.getCity()).isEqualTo("Colombo");
+        assertThat(savedCustomerProfile.getEmergencyContactName()).isEqualTo("Suresh Kumari");
+        assertThat(savedCustomerProfile.getEmergencyContactPhone()).isEqualTo("+94770009999");
 
         String customerToken = signToken("sub-cust-1", "asha@roadrescue.local", true, List.of("CUSTOMER"), null);
         mockMvc.perform(get("/api/v1/portals/customer/overview").header("Authorization", "Bearer " + customerToken))
@@ -302,6 +346,7 @@ class AuthenticationAndOnboardingIT {
         // 1. Independent individual mechanic (no business name or BRN required)
         String mechSubject = "sub-mech-ind";
         String mechInitialToken = signToken(mechSubject, "mech@roadrescue.local", true, List.of(), null);
+        String mechIntentToken = issueIntentToken(UserRole.MECHANIC);
         MechanicOnboardingRequest mechReq = new MechanicOnboardingRequest(
                 new ProviderCommonDetails(
                         "Ruwan Dias",
@@ -323,8 +368,26 @@ class AuthenticationAndOnboardingIT {
                 "DL-B123456",
                 8);
 
+        // Calling mechanic onboarding without a bound account or valid intent token is rejected.
         mockMvc.perform(post("/api/v1/onboarding/mechanic")
                         .header("Authorization", "Bearer " + mechInitialToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mechReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REGISTRATION_INTENT_REQUIRED"));
+
+        // Mismatched intent token (CUSTOMER attempting mechanic onboarding) is rejected.
+        mockMvc.perform(post("/api/v1/onboarding/mechanic")
+                        .header("Authorization", "Bearer " + mechInitialToken)
+                        .header(OnboardingController.REGISTRATION_INTENT_HEADER, issueIntentToken(UserRole.CUSTOMER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mechReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_CONFLICT"));
+
+        mockMvc.perform(post("/api/v1/onboarding/mechanic")
+                        .header("Authorization", "Bearer " + mechInitialToken)
+                        .header(OnboardingController.REGISTRATION_INTENT_HEADER, mechIntentToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(mechReq)))
                 .andExpect(status().isOk())
@@ -408,20 +471,23 @@ class AuthenticationAndOnboardingIT {
                 new BigDecimal("4.5"));
         mockMvc.perform(post("/api/v1/onboarding/towing")
                         .header("Authorization", "Bearer " + towingToken)
+                        .header(
+                                OnboardingController.REGISTRATION_INTENT_HEADER,
+                                issueIntentToken(UserRole.TOWING_PROVIDER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(towingReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.primaryRole").value("TOWING_PROVIDER"))
                 .andExpect(jsonPath("$.providerSummary.businessName").value("Island Towing (Pvt) Ltd"));
 
-        // 3. Individual fuel supplier (no business registration required)
+        // 3. Fuel supplier without operating mode or container capacity (without partner fuel station)
         String fuelToken = signToken("sub-fuel-1", "fuel.ind@roadrescue.local", true, List.of(), null);
         FuelSupplierOnboardingRequest fuelReq = new FuelSupplierOnboardingRequest(
                 new ProviderCommonDetails(
                         "Tharindu Jayawardena",
                         "+94774445566",
                         PreferredLanguage.TA,
-                        OperatingMode.INDIVIDUAL,
+                        null,
                         "Tharindu Express Fuel Delivery",
                         null,
                         null,
@@ -434,15 +500,67 @@ class AuthenticationAndOnboardingIT {
                 "SP BGT-4410",
                 "DG-FUEL-204",
                 "DL-900112",
-                60,
                 Set.of(FuelType.PETROL_92, FuelType.AUTO_DIESEL));
         mockMvc.perform(post("/api/v1/onboarding/fuel")
                         .header("Authorization", "Bearer " + fuelToken)
+                        .header(
+                                OnboardingController.REGISTRATION_INTENT_HEADER,
+                                issueIntentToken(UserRole.FUEL_SUPPLIER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(fuelReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.primaryRole").value("FUEL_SUPPLIER"))
-                .andExpect(jsonPath("$.providerSummary.operatingMode").value("INDIVIDUAL"));
+                .andExpect(jsonPath("$.providerSummary.operatingMode").doesNotExist())
+                .andExpect(jsonPath("$.providerSummary.approvalStatus").value("PENDING_APPROVAL"));
+
+        var savedFuelProvider = serviceProviderRepository
+                .findByUserAccountKeycloakSubject("sub-fuel-1")
+                .orElseThrow();
+        assertThat(savedFuelProvider.getOperatingMode()).isNull();
+        var savedFuelProfile = fuelSupplierProfileRepository
+                .findById(savedFuelProvider.getId())
+                .orElseThrow();
+        assertThat(savedFuelProfile.getMaxContainerLitres()).isNull();
+        assertThat(savedFuelProfile.getFuelStationAffiliation()).isNull();
+
+        // 4. Fuel supplier with optional partner fuel station name
+        String fuelPartnerToken = signToken("sub-fuel-2", "fuel.partner@roadrescue.local", true, List.of(), null);
+        FuelSupplierOnboardingRequest fuelPartnerReq = new FuelSupplierOnboardingRequest(
+                new ProviderCommonDetails(
+                        "Niroshan Dias",
+                        "+94775551122",
+                        PreferredLanguage.EN,
+                        null,
+                        "Ceypetco Express Fuel",
+                        null,
+                        null,
+                        "199012345679",
+                        "Galle",
+                        "Galle",
+                        20,
+                        Set.of(VehicleCategory.CAR)),
+                "Ceypetco Wakwella Station",
+                "SP CAD-9090",
+                "DG-FUEL-909",
+                "DL-909090",
+                Set.of(FuelType.PETROL_95));
+        mockMvc.perform(post("/api/v1/onboarding/fuel")
+                        .header("Authorization", "Bearer " + fuelPartnerToken)
+                        .header(
+                                OnboardingController.REGISTRATION_INTENT_HEADER,
+                                issueIntentToken(UserRole.FUEL_SUPPLIER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(fuelPartnerReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryRole").value("FUEL_SUPPLIER"));
+        var savedPartnerProvider = serviceProviderRepository
+                .findByUserAccountKeycloakSubject("sub-fuel-2")
+                .orElseThrow();
+        assertThat(fuelSupplierProfileRepository
+                        .findById(savedPartnerProvider.getId())
+                        .orElseThrow()
+                        .getFuelStationAffiliation())
+                .isEqualTo("Ceypetco Wakwella Station");
     }
 
     @Test
@@ -476,6 +594,7 @@ class AuthenticationAndOnboardingIT {
 
         mockMvc.perform(post("/api/v1/onboarding/mechanic")
                         .header("Authorization", "Bearer " + token)
+                        .header(OnboardingController.REGISTRATION_INTENT_HEADER, issueIntentToken(UserRole.MECHANIC))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(mechReq)))
                 .andExpect(status().isServiceUnavailable())
@@ -494,7 +613,7 @@ class AuthenticationAndOnboardingIT {
 
         // Switching roles during pending recovery must be rejected (prevents multiple unauthorized roles)
         CustomerOnboardingRequest switchReq = new CustomerOnboardingRequest(
-                "Kasun Bandara", "+94775556677", PreferredLanguage.EN, "Kurunegala", null, null, null);
+                "Kasun Bandara", "+94775556677", PreferredLanguage.EN, "Kurunegala", "Nimali", "+94771110000");
         mockMvc.perform(post("/api/v1/onboarding/customer")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -512,10 +631,24 @@ class AuthenticationAndOnboardingIT {
                 .andExpect(jsonPath("$.roleSyncPending").value(false));
         assertThat(userAccountRepository.findByKeycloakSubject("sub-recover-1")).isPresent();
 
+        // Safe recovery flow when no prior intent was saved, plus blocking /retry until profile is submitted
+        String fallbackToken = signToken("sub-fallback-1", "fallback@roadrescue.local", true, List.of(), null);
+        mockMvc.perform(post("/api/v1/onboarding/intent/recover")
+                        .header("Authorization", "Bearer " + fallbackToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("intendedRole", "CUSTOMER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryRole").value("CUSTOMER"))
+                .andExpect(jsonPath("$.onboardingStatus").value("INTENT_BOUND"));
+        mockMvc.perform(post("/api/v1/onboarding/retry").header("Authorization", "Bearer " + fallbackToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PROFILE_ONBOARDING_REQUIRED"));
+
         // Duplicate email across different subject is rejected
         String otherSubjectToken = signToken("sub-other-email", "recover@roadrescue.local", true, List.of(), null);
         mockMvc.perform(post("/api/v1/onboarding/customer")
                         .header("Authorization", "Bearer " + otherSubjectToken)
+                        .header(OnboardingController.REGISTRATION_INTENT_HEADER, issueIntentToken(UserRole.CUSTOMER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(switchReq)))
                 .andExpect(status().isConflict())
@@ -530,8 +663,10 @@ class AuthenticationAndOnboardingIT {
                 .assignExclusiveBusinessRole(eq("sub-race-1"), any());
 
         String raceToken = signToken("sub-race-1", "race@roadrescue.local", true, List.of(), null);
+        String raceCustomerIntent = issueIntentToken(UserRole.CUSTOMER);
+        String raceMechanicIntent = issueIntentToken(UserRole.MECHANIC);
         CustomerOnboardingRequest raceCustomer = new CustomerOnboardingRequest(
-                "Race User", "+94776667788", PreferredLanguage.EN, "Colombo", null, null, VehicleCategory.CAR);
+                "Race User", "+94776667788", PreferredLanguage.EN, "Colombo", "Guardian", "+94771112233");
         MechanicOnboardingRequest raceMechanic = new MechanicOnboardingRequest(
                 new ProviderCommonDetails(
                         "Race User",
@@ -560,6 +695,7 @@ class AuthenticationAndOnboardingIT {
             startGate.await();
             return mockMvc.perform(post("/api/v1/onboarding/customer")
                             .header("Authorization", "Bearer " + raceToken)
+                            .header(OnboardingController.REGISTRATION_INTENT_HEADER, raceCustomerIntent)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(raceCustomer)))
                     .andReturn()
@@ -570,6 +706,7 @@ class AuthenticationAndOnboardingIT {
             startGate.await();
             return mockMvc.perform(post("/api/v1/onboarding/mechanic")
                             .header("Authorization", "Bearer " + raceToken)
+                            .header(OnboardingController.REGISTRATION_INTENT_HEADER, raceMechanicIntent)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(raceMechanic)))
                     .andReturn()
@@ -581,6 +718,17 @@ class AuthenticationAndOnboardingIT {
         pool.shutdown();
 
         assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+    }
+
+    private String issueIntentToken(UserRole role) throws Exception {
+        String responseJson = mockMvc.perform(post("/api/v1/auth/registration-intents")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("intendedRole", role.name()))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(responseJson).get("intentToken").asText();
     }
 
     private static String signToken(

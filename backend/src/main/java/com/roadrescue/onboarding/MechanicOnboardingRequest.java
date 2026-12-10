@@ -17,4 +17,7 @@ public record MechanicOnboardingRequest(
                 Set<@NotBlank @Size(max = 64) String> specializations,
         @Size(max = 100) String tradeCertificateNumber,
         @Size(max = 100) String driversLicenceNumber,
-        @Min(0) @Max(70) int yearsOfExperience) {}
+        @NotNull(message = "Years of experience is required.")
+                @Min(value = 0, message = "Years of experience cannot be negative.")
+                @Max(value = 70, message = "Years of experience cannot exceed 70.")
+                Integer yearsOfExperience) {}

@@ -15,6 +15,9 @@ app:
       issuer-uri: http://localhost:8081/realms/roadrescue
       jwk-set-uri: http://localhost:8081/realms/roadrescue/protocol/openid-connect/certs
       expected-audience: roadrescue-api
+    registration-intent:
+      secret: test-only-registration-intent-hmac-secret-key-2026
+      ttl: PT30M
   keycloak:
     admin:
       base-url: http://127.0.0.1:0

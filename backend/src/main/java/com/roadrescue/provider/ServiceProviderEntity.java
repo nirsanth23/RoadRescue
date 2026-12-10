@@ -40,7 +40,7 @@ public class ServiceProviderEntity {
     private ProviderType providerType;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "operating_mode", nullable = false, length = 32)
+    @Column(name = "operating_mode", length = 32)
     private OperatingMode operatingMode;
 
     @Enumerated(EnumType.STRING)
