@@ -1,15 +1,18 @@
 package com.roadrescue.common.web;
 
 import com.roadrescue.common.exception.DomainException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
@@ -65,6 +68,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Forbidden");
         problem.setProperty("timestamp", Instant.now());
         problem.setProperty("code", "FORBIDDEN");
+        return problem;
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ProblemDetail handleOptimisticLock(Exception ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "This record was updated concurrently by another administrator. Refresh and retry.");
+        problem.setTitle("Concurrent Modification");
+        problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "OPTIMISTIC_LOCK_CONFLICT");
+        return problem;
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "The requested change conflicts with an existing record or database constraint.");
+        problem.setTitle("Conflict");
+        problem.setProperty("timestamp", Instant.now());
+        problem.setProperty("code", "CONFLICT");
         return problem;
     }
 
