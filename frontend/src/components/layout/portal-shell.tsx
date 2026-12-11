@@ -1,6 +1,6 @@
 import React from "react";
 import { KeyRound, LogOut, Menu, ShieldCheck, X } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,36 +18,42 @@ export function PortalShell({
   portalTitle,
   roleLabel,
   navItems,
+  maxWidthClass = "max-w-5xl",
   children,
 }: React.PropsWithChildren<{
   portalTitle: string;
   roleLabel: string;
   navItems: PortalNavItem[];
+  maxWidthClass?: string;
 }>) {
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
+  const { pathname } = useLocation();
   const { session, sessionExpired, signIn, signOut } = useRoadRescueAuth();
 
   const navContent = (
     <nav className="space-y-1" aria-label={`${portalTitle} navigation`}>
-      {navItems.map((item) => (
-        <Link
-          key={item.label}
-          to={item.to}
-          onClick={() => setMobileNavOpen(false)}
-          className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-            item.active
-              ? "bg-primary/10 text-primary"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
-          }`}
-        >
-          <span>{item.label}</span>
-          {item.badge ? (
-            <Badge variant="outline" className="text-[10px]">
-              {item.badge}
-            </Badge>
-          ) : null}
-        </Link>
-      ))}
+      {navItems.map((item) => {
+        const isActive = item.active ?? pathname === item.to;
+        return (
+          <Link
+            key={item.label}
+            to={item.to}
+            onClick={() => setMobileNavOpen(false)}
+            className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+              isActive
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            }`}
+          >
+            <span>{item.label}</span>
+            {item.badge ? (
+              <Badge variant="outline" className="text-[10px]">
+                {item.badge}
+              </Badge>
+            ) : null}
+          </Link>
+        );
+      })}
     </nav>
   );
 
@@ -130,7 +136,7 @@ export function PortalShell({
 
         {mobileNavOpen ? <div className="bg-card border-b p-4 lg:hidden">{navContent}</div> : null}
 
-        <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 p-4 sm:p-6">
+        <main className={`mx-auto w-full ${maxWidthClass} flex-1 space-y-6 p-4 sm:p-6`}>
           {sessionExpired ? (
             <Alert variant="warning">
               <AlertTitle>Session expired</AlertTitle>
