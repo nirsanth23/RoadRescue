@@ -37,6 +37,8 @@ export interface AuthSession {
   onboardingRequired: boolean;
   onboardingStatus: OnboardingStatus | null;
   roleSyncPending: boolean;
+  accountStatus?: "ACTIVE" | "SUSPENDED";
+  accountStatusReason?: string | null;
   providerSummary: ProviderSummary | null;
   canAccessServiceOperations: boolean;
 }
