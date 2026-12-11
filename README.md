@@ -73,8 +73,8 @@ See [Local Development Guide](./docs/local-development.md) and [System Architect
 ## Roadmap
 
 1. **Project Foundation & CI/CD** *(Completed)*
-2. **Keycloak, Login & Registration** *(Current Phase)*
-3. Admin Portal
+2. **Keycloak, Login & Registration** *(Completed)*
+3. **Admin Portal** *(Current Phase)*
 4. Customer Portal
 5. AI Integration – Part 1
 6. Mechanic Portal
