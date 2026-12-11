@@ -92,6 +92,26 @@ export function ProtectedRoute() {
     return null;
   }
 
+  if (session.accountStatus === "SUSPENDED") {
+    return (
+      <AuthPageShell
+        title="Account Suspended"
+        description="Access to your RoadRescue portal has been suspended by an administrator."
+      >
+        <div className="space-y-4">
+          <Alert variant="destructive">
+            <AlertTitle>Portal access blocked</AlertTitle>
+            <AlertDescription>
+              {session.accountStatusReason
+                ? `Reason: ${session.accountStatusReason}`
+                : "Contact RoadRescue administration for review or reactivation."}
+            </AlertDescription>
+          </Alert>
+        </div>
+      </AuthPageShell>
+    );
+  }
+
   if (!session.emailVerified && location.pathname !== "/verify-email") {
     return <Navigate to="/verify-email" replace />;
   }
