@@ -1,10 +1,12 @@
 package com.roadrescue.provider;
 
+import com.roadrescue.auth.AccountStatus;
 import com.roadrescue.auth.JwtPrincipal;
 import com.roadrescue.auth.OnboardingStatus;
 import com.roadrescue.auth.UserAccountEntity;
 import com.roadrescue.auth.UserAccountRepository;
 import com.roadrescue.auth.UserRole;
+import com.roadrescue.common.exception.AccountSuspendedException;
 import com.roadrescue.common.exception.EmailNotVerifiedException;
 import com.roadrescue.common.exception.NotFoundException;
 import com.roadrescue.common.exception.ProviderNotApprovedException;
@@ -32,6 +34,9 @@ public class ProviderAccessGuard {
         UserAccountEntity account = userAccountRepository
                 .findByKeycloakSubject(principal.subject())
                 .orElseThrow(() -> new AccessDeniedException("Complete RoadRescue onboarding first."));
+        if (account.getAccountStatus() == AccountStatus.SUSPENDED) {
+            throw new AccountSuspendedException(account.getStatusReason());
+        }
         if (account.getPrimaryRole() != expectedRole || account.getOnboardingStatus() != OnboardingStatus.COMPLETED) {
             throw new AccessDeniedException("Account does not hold active role " + expectedRole + ".");
         }
@@ -43,9 +48,13 @@ public class ProviderAccessGuard {
         if (!principal.emailVerified()) {
             throw new EmailNotVerifiedException();
         }
-        return serviceProviderRepository
+        ServiceProviderEntity provider = serviceProviderRepository
                 .findByUserAccountKeycloakSubject(principal.subject())
                 .orElseThrow(() -> new NotFoundException("Service provider profile not found."));
+        if (provider.getUserAccount().getAccountStatus() == AccountStatus.SUSPENDED) {
+            throw new AccountSuspendedException(provider.getUserAccount().getStatusReason());
+        }
+        return provider;
     }
 
     @Transactional(readOnly = true)
