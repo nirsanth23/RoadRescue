@@ -9,4 +9,8 @@ public interface KeycloakIdentityGateway {
     void assignExclusiveBusinessRole(String subject, UserRole targetRole);
 
     void sendVerificationEmail(String subject);
+
+    void setUserEnabled(String subject, boolean enabled);
+
+    void revokeUserSessions(String subject);
 }

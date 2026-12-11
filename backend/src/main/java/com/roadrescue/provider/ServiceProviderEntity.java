@@ -115,7 +115,14 @@ public class ServiceProviderEntity {
     }
 
     public boolean canOperate() {
-        return approvalStatus == ApprovalStatus.APPROVED && identityVerified && licenceVerified;
+        return (userAccount == null || userAccount.getAccountStatus() == com.roadrescue.auth.AccountStatus.ACTIVE)
+                && approvalStatus == ApprovalStatus.APPROVED
+                && identityVerified
+                && licenceVerified;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public UUID getId() {
