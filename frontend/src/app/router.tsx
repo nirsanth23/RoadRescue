@@ -1,4 +1,16 @@
 import { Route, Routes } from "react-router";
+import { AdminAuditLogsPage } from "@/features/admin/pages/admin-audit-logs-page";
+import { AdminCustomersPage } from "@/features/admin/pages/admin-customers-page";
+import { AdminDashboardPage } from "@/features/admin/pages/admin-dashboard-page";
+import {
+  AdminComplaintsRatingsPage,
+  AdminOperationsPage,
+} from "@/features/admin/pages/admin-future-modules-pages";
+import { AdminKnowledgeBasePage } from "@/features/admin/pages/admin-knowledge-base-page";
+import { AdminPricingPage } from "@/features/admin/pages/admin-pricing-page";
+import { AdminProvidersPage } from "@/features/admin/pages/admin-providers-page";
+import { AdminSparePartsPage } from "@/features/admin/pages/admin-spare-parts-page";
+import { AdminVehiclesPage } from "@/features/admin/pages/admin-vehicles-page";
 import { ProtectedRoute, RoleRoute } from "@/features/auth/components/protected-route";
 import { AuthCallbackPage } from "@/features/auth/pages/auth-callback-page";
 import { ForgotPasswordPage } from "@/features/auth/pages/forgot-password-page";
@@ -9,7 +21,6 @@ import { RegisterSelectionPage } from "@/features/auth/pages/register-selection-
 import { UnauthorizedPage } from "@/features/auth/pages/unauthorized-page";
 import { VerifyEmailPage } from "@/features/auth/pages/verify-email-page";
 import {
-  AdminPortalPage,
   CustomerPortalPage,
   FuelPortalPage,
   MechanicPortalPage,
@@ -34,7 +45,16 @@ export function AppRouter() {
         <Route path="/provider/approval-status" element={<ProviderApprovalStatusPage />} />
 
         <Route element={<RoleRoute allowedRole="ADMIN" />}>
-          <Route path="/admin" element={<AdminPortalPage />} />
+          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin/providers" element={<AdminProvidersPage />} />
+          <Route path="/admin/customers" element={<AdminCustomersPage />} />
+          <Route path="/admin/vehicles" element={<AdminVehiclesPage />} />
+          <Route path="/admin/pricing" element={<AdminPricingPage />} />
+          <Route path="/admin/spare-parts" element={<AdminSparePartsPage />} />
+          <Route path="/admin/knowledge-base" element={<AdminKnowledgeBasePage />} />
+          <Route path="/admin/operations" element={<AdminOperationsPage />} />
+          <Route path="/admin/complaints-ratings" element={<AdminComplaintsRatingsPage />} />
+          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
         </Route>
 
         <Route element={<RoleRoute allowedRole="CUSTOMER" />}>
