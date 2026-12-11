@@ -1,5 +1,6 @@
 package com.roadrescue.onboarding;
 
+import com.roadrescue.auth.AccountStatus;
 import com.roadrescue.auth.AuthAuditService;
 import com.roadrescue.auth.AuthSessionDto;
 import com.roadrescue.auth.AuthSessionService;
@@ -13,6 +14,7 @@ import com.roadrescue.auth.RegistrationIntentTokenService;
 import com.roadrescue.auth.UserAccountEntity;
 import com.roadrescue.auth.UserAccountRepository;
 import com.roadrescue.auth.UserRole;
+import com.roadrescue.common.exception.AccountSuspendedException;
 import com.roadrescue.common.exception.BadRequestException;
 import com.roadrescue.common.exception.ConflictException;
 import com.roadrescue.common.exception.EmailNotVerifiedException;
@@ -206,6 +208,9 @@ public class OnboardingPersistenceService {
         UserAccountEntity account = userAccountRepository
                 .findByKeycloakSubject(principal.subject())
                 .orElseThrow(() -> new NotFoundException("No onboarding profile found to recover."));
+        if (account.getAccountStatus() == AccountStatus.SUSPENDED) {
+            throw new AccountSuspendedException(account.getStatusReason());
+        }
         if (!account.getPrimaryRole().isPublicOnboardingAllowed()) {
             throw new BadRequestException("Administrator accounts do not support onboarding recovery.");
         }
@@ -262,6 +267,9 @@ public class OnboardingPersistenceService {
         Optional<UserAccountEntity> existingOpt = userAccountRepository.findByKeycloakSubject(principal.subject());
         if (existingOpt.isPresent()) {
             UserAccountEntity existing = existingOpt.get();
+            if (existing.getAccountStatus() == AccountStatus.SUSPENDED) {
+                throw new AccountSuspendedException(existing.getStatusReason());
+            }
             if (rejectExistingAccount || existing.getPrimaryRole() != intendedRole) {
                 throw new ConflictException(
                         "ROLE_CONFLICT",
@@ -366,6 +374,9 @@ public class OnboardingPersistenceService {
         Optional<UserAccountEntity> existingOpt = userAccountRepository.findByKeycloakSubject(principal.subject());
         if (existingOpt.isPresent()) {
             UserAccountEntity existing = existingOpt.get();
+            if (existing.getAccountStatus() == AccountStatus.SUSPENDED) {
+                throw new AccountSuspendedException(existing.getStatusReason());
+            }
             if (existing.getPrimaryRole() != targetRole) {
                 throw new ConflictException(
                         "ROLE_CONFLICT", "Account is already registered as " + existing.getPrimaryRole() + ".");

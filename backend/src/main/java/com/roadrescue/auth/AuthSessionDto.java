@@ -17,6 +17,8 @@ public record AuthSessionDto(
         boolean onboardingRequired,
         OnboardingStatus onboardingStatus,
         boolean roleSyncPending,
+        AccountStatus accountStatus,
+        String accountStatusReason,
         ProviderSummaryDto providerSummary,
         boolean canAccessServiceOperations) {
 

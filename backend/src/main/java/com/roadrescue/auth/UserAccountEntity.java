@@ -49,6 +49,26 @@ public class UserAccountEntity {
     @Column(name = "onboarding_status", nullable = false, length = 32)
     private OnboardingStatus onboardingStatus;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_status", nullable = false, length = 32)
+    private AccountStatus accountStatus = AccountStatus.ACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "keycloak_sync_status", nullable = false, length = 32)
+    private KeycloakSyncStatus keycloakSyncStatus = KeycloakSyncStatus.SYNCED;
+
+    @Column(name = "status_reason")
+    private String statusReason;
+
+    @Column(name = "sync_error_detail", length = 500)
+    private String syncErrorDetail;
+
+    @Column(name = "status_updated_at")
+    private Instant statusUpdatedAt;
+
+    @Column(name = "status_updated_by_subject", length = 128)
+    private String statusUpdatedBySubject;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -137,6 +157,58 @@ public class UserAccountEntity {
 
     public void setOnboardingStatus(OnboardingStatus onboardingStatus) {
         this.onboardingStatus = onboardingStatus;
+    }
+
+    public AccountStatus getAccountStatus() {
+        return accountStatus;
+    }
+
+    public void setAccountStatus(AccountStatus accountStatus) {
+        this.accountStatus = accountStatus;
+    }
+
+    public KeycloakSyncStatus getKeycloakSyncStatus() {
+        return keycloakSyncStatus;
+    }
+
+    public void setKeycloakSyncStatus(KeycloakSyncStatus keycloakSyncStatus) {
+        this.keycloakSyncStatus = keycloakSyncStatus;
+    }
+
+    public String getStatusReason() {
+        return statusReason;
+    }
+
+    public void setStatusReason(String statusReason) {
+        this.statusReason = statusReason;
+    }
+
+    public String getSyncErrorDetail() {
+        return syncErrorDetail;
+    }
+
+    public void setSyncErrorDetail(String syncErrorDetail) {
+        this.syncErrorDetail = syncErrorDetail;
+    }
+
+    public Instant getStatusUpdatedAt() {
+        return statusUpdatedAt;
+    }
+
+    public void setStatusUpdatedAt(Instant statusUpdatedAt) {
+        this.statusUpdatedAt = statusUpdatedAt;
+    }
+
+    public String getStatusUpdatedBySubject() {
+        return statusUpdatedBySubject;
+    }
+
+    public void setStatusUpdatedBySubject(String statusUpdatedBySubject) {
+        this.statusUpdatedBySubject = statusUpdatedBySubject;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public Instant getCreatedAt() {
