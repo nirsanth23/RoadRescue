@@ -53,6 +53,8 @@ public class AuthSessionService {
                     true,
                     null,
                     false,
+                    AccountStatus.ACTIVE,
+                    null,
                     null,
                     false);
         }
@@ -86,6 +88,11 @@ public class AuthSessionService {
     }
 
     public void resendVerificationEmail(JwtPrincipal principal) {
+        userAccountRepository.findByKeycloakSubject(principal.subject()).ifPresent(account -> {
+            if (account.getAccountStatus() == AccountStatus.SUSPENDED) {
+                throw new com.roadrescue.common.exception.AccountSuspendedException(account.getStatusReason());
+            }
+        });
         if (principal.emailVerified()) {
             throw new BadRequestException("Email address is already verified.");
         }
@@ -148,6 +155,7 @@ public class AuthSessionService {
                     provider.getRejectionReason(),
                     provider.getVerificationNotes());
             canAccessServiceOperations = account.isEmailVerified()
+                    && account.getAccountStatus() == AccountStatus.ACTIVE
                     && account.getOnboardingStatus() == OnboardingStatus.COMPLETED
                     && provider.canOperate();
         }
@@ -165,6 +173,8 @@ public class AuthSessionService {
                 onboardingRequired,
                 account.getOnboardingStatus(),
                 roleSyncPending,
+                account.getAccountStatus(),
+                account.getStatusReason(),
                 providerSummary,
                 canAccessServiceOperations);
     }
