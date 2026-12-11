@@ -1,10 +1,10 @@
 package com.roadrescue.portal;
 
+import com.roadrescue.admin.audit.AdminAccessGuard;
 import com.roadrescue.auth.CurrentUserResolver;
 import com.roadrescue.auth.JwtPrincipal;
 import com.roadrescue.auth.UserAccountEntity;
 import com.roadrescue.auth.UserRole;
-import com.roadrescue.common.exception.EmailNotVerifiedException;
 import com.roadrescue.provider.ProviderAccessGuard;
 import com.roadrescue.provider.ServiceProviderEntity;
 import java.time.Instant;
@@ -21,25 +21,30 @@ public class PortalController {
 
     private final CurrentUserResolver currentUserResolver;
     private final ProviderAccessGuard providerAccessGuard;
+    private final AdminAccessGuard adminAccessGuard;
 
-    public PortalController(CurrentUserResolver currentUserResolver, ProviderAccessGuard providerAccessGuard) {
+    public PortalController(
+            CurrentUserResolver currentUserResolver,
+            ProviderAccessGuard providerAccessGuard,
+            AdminAccessGuard adminAccessGuard) {
         this.currentUserResolver = currentUserResolver;
         this.providerAccessGuard = providerAccessGuard;
+        this.adminAccessGuard = adminAccessGuard;
     }
 
     @GetMapping("/admin/overview")
     @PreAuthorize("hasRole('ADMIN')")
     public PortalOverviewResponse adminOverview(Authentication authentication) {
-        JwtPrincipal principal = currentUserResolver.requirePrincipal(authentication);
-        if (!principal.emailVerified()) {
-            throw new EmailNotVerifiedException();
-        }
+        JwtPrincipal principal = adminAccessGuard.requireActiveAdmin(authentication);
         return new PortalOverviewResponse(
                 UserRole.ADMIN,
                 principal.fullName(),
                 "Admin Portal",
-                "Provider verification, platform commission rules, and complaint governance unlock in Phase 3.",
-                List.of("Provider verification queue (Phase 3)", "Reference pricing governance (Phase 3)"),
+                "Provider verification, service-specific pricing, reference catalogues, knowledge base, and governance controls are active.",
+                List.of(
+                        "Role-specific provider verification",
+                        "Versioned pricing, commissions, and platform policies",
+                        "Repair knowledge base & append-only audit logs"),
                 Instant.now());
     }
 
