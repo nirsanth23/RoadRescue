@@ -89,6 +89,40 @@ public class KeycloakAdminClient implements KeycloakIdentityGateway {
         }
     }
 
+    @Override
+    public void setUserEnabled(String subject, boolean enabled) {
+        String token = obtainAccessToken();
+        try {
+            restClient
+                    .put()
+                    .uri(adminBaseUrl() + "/realms/{realm}/users/{id}", properties.realm(), subject)
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(java.util.Map.of("enabled", enabled))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException ex) {
+            throw new IdentitySyncException(
+                    "Unable to update Keycloak account enabled status right now. Retry synchronization.", ex);
+        }
+    }
+
+    @Override
+    public void revokeUserSessions(String subject) {
+        String token = obtainAccessToken();
+        try {
+            restClient
+                    .post()
+                    .uri(adminBaseUrl() + "/realms/{realm}/users/{id}/logout", properties.realm(), subject)
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException ex) {
+            throw new IdentitySyncException(
+                    "Unable to revoke active Keycloak sessions right now. Retry synchronization.", ex);
+        }
+    }
+
     private List<RoleRepresentation> fetchUserRealmRoles(String subject) {
         String token = obtainAccessToken();
         try {
