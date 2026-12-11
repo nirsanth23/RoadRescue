@@ -24,8 +24,9 @@ public interface VehicleModelRepository extends JpaRepository<VehicleModelEntity
             WHERE (:brandId IS NULL OR b.id = :brandId)
               AND (:category IS NULL OR m.vehicleCategory = :category)
               AND (:active IS NULL OR m.active = :active)
-              AND (:search IS NULL OR LOWER(m.name) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(b.name) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(m.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(b.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY b.name ASC, m.name ASC
             """)
     Page<VehicleModelEntity> search(

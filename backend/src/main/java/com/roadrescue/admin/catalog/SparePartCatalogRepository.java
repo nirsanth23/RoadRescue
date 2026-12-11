@@ -22,9 +22,10 @@ public interface SparePartCatalogRepository extends JpaRepository<SparePartCatal
               AND (:vehicleCategory IS NULL OR s.vehicleCategory = :vehicleCategory)
               AND (:brandId IS NULL OR b.id = :brandId)
               AND (:active IS NULL OR s.active = :active)
-              AND (:search IS NULL OR LOWER(s.partCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(s.partName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(COALESCE(s.compatibleModelNote, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(s.partCode) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(s.partName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(COALESCE(s.compatibleModelNote, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY s.active DESC, s.category ASC, s.partName ASC, s.id ASC
             """)
     Page<SparePartCatalogEntity> search(

@@ -13,10 +13,11 @@ public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLogEnti
     @Query(
             """
             SELECT a FROM AdminAuditLogEntity a
-            WHERE (:actionType IS NULL OR a.actionType = :actionType)
-              AND (:targetType IS NULL OR a.targetType = :targetType)
+            WHERE (CAST(:actionType AS string) IS NULL OR a.actionType = :actionType)
+              AND (CAST(:targetType AS string) IS NULL OR a.targetType = :targetType)
               AND (:outcome IS NULL OR a.outcome = :outcome)
-              AND (:actorSubject IS NULL OR LOWER(a.actorEmail) LIKE LOWER(CONCAT('%', :actorSubject, '%'))
+              AND (CAST(:actorSubject AS string) IS NULL
+                   OR LOWER(a.actorEmail) LIKE LOWER(CONCAT('%', CAST(:actorSubject AS string), '%'))
                    OR a.actorSubject = :actorSubject)
               AND (CAST(:fromInstant AS timestamp) IS NULL OR a.createdAt >= :fromInstant)
               AND (CAST(:toInstant AS timestamp) IS NULL OR a.createdAt <= :toInstant)

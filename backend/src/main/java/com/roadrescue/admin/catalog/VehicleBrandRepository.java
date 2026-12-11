@@ -22,8 +22,9 @@ public interface VehicleBrandRepository extends JpaRepository<VehicleBrandEntity
             """
             SELECT b FROM VehicleBrandEntity b
             WHERE (:active IS NULL OR b.active = :active)
-              AND (:search IS NULL OR LOWER(b.name) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(COALESCE(b.countryOfOrigin, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(b.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(COALESCE(b.countryOfOrigin, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY b.name ASC
             """)
     List<VehicleBrandEntity> search(@Param("active") Boolean active, @Param("search") String search);

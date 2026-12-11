@@ -27,8 +27,9 @@ public interface MechanicStandardPricingRepository extends JpaRepository<Mechani
             SELECT m FROM MechanicStandardPricingEntity m
             WHERE (:currentOnly = false OR m.current = true)
               AND (:vehicleCategory IS NULL OR m.vehicleCategory = :vehicleCategory)
-              AND (:search IS NULL OR LOWER(m.serviceCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(m.title) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(m.serviceCode) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(m.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY m.current DESC, m.vehicleCategory ASC, m.serviceCode ASC, m.versionNumber DESC
             """)
     List<MechanicStandardPricingEntity> search(

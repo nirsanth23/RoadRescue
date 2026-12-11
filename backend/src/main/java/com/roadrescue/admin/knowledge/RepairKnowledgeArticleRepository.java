@@ -22,9 +22,10 @@ public interface RepairKnowledgeArticleRepository extends JpaRepository<RepairKn
               AND (:symptomCategory IS NULL OR a.symptomCategory = :symptomCategory)
               AND (:language IS NULL OR a.language = :language)
               AND (:publishStatus IS NULL OR a.publishStatus = :publishStatus)
-              AND (:search IS NULL OR LOWER(a.title) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(a.slug) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(a.summary) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(a.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(a.slug) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(a.summary) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY a.updatedAt DESC, a.id DESC
             """)
     Page<RepairKnowledgeArticleEntity> search(

@@ -32,12 +32,13 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
               AND (:approvalStatus IS NULL OR p.approvalStatus = :approvalStatus)
               AND (:operatingMode IS NULL OR p.operatingMode = :operatingMode)
               AND (:syncStatus IS NULL OR u.keycloakSyncStatus = :syncStatus)
-              AND (:search IS NULL OR LOWER(p.displayName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(COALESCE(p.businessName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(p.serviceCity) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(p.serviceDistrict) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(p.displayName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(COALESCE(p.businessName, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(p.serviceCity) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(p.serviceDistrict) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY p.createdAt DESC, p.id DESC
             """)
     Page<ServiceProviderEntity> searchProviders(

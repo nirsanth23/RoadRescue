@@ -37,9 +37,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccountEntity, 
               AND (:accountStatus IS NULL OR u.accountStatus = :accountStatus)
               AND (:onboardingStatus IS NULL OR u.onboardingStatus = :onboardingStatus)
               AND (:language IS NULL OR u.preferredLanguage = :language)
-              AND (:search IS NULL OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(COALESCE(u.phoneNumber, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(COALESCE(u.phoneNumber, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY u.createdAt DESC, u.id DESC
             """)
     Page<UserAccountEntity> searchCustomers(
